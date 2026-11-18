@@ -20,6 +20,8 @@ from app.ai.contracts import (
     AIUnavailableError,
     DiagnosisContent,
     DiagnosisRequest,
+    FollowUpAnswer,
+    FollowUpRequest,
 )
 from app.ai.evidence import prepare_diagnosis_request
 from app.ai.fake import FakeAIProvider
@@ -239,6 +241,12 @@ class _ScriptedProvider:
             raise self.error
         assert self.content is not None
         return self.content
+
+    async def ask_follow_up(self, request: FollowUpRequest) -> FollowUpAnswer:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return FollowUpAnswer(answer="Respuesta sintetica de fallback.")
 
 
 def test_fallback_is_lazy_and_metadata_tracks_the_provider_that_succeeded(

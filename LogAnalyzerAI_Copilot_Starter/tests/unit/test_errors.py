@@ -2,7 +2,7 @@
 
 from app.core.errors import ERROR_CATALOG, AppError, ErrorCode
 
-# Oráculo copiado de docs/02-tecnico/LogAnalyzer_AI_Modelo_Datos_y_API_v1_0.md §17.
+# Oráculo base del anexo §17, ampliado por los ADR indicados.
 EXPECTED_HTTP_STATUS = {
     "AUTH_DISABLED": 503,
     "AUTH_REQUIRED": 401,
@@ -30,6 +30,8 @@ EXPECTED_HTTP_STATUS = {
     "NO_VALID_EVENTS": 422,
     "ANALYSIS_NOT_FOUND": 404,
     "DIAGNOSIS_IN_PROGRESS": 409,
+    # Añadido por FUP01 / ADR-041.
+    "DIAGNOSIS_REQUIRED": 409,
     "AI_NOT_CONFIGURED": 503,
     "AI_PROVIDER_UNAVAILABLE": 503,
     "AI_INVALID_RESPONSE": 502,

@@ -1,0 +1,25 @@
+# Entornos y cachés
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Datos y secretos locales
+.env
+*.db
+*.sqlite3
+data/
+reports/
+
+# Artefactos de build
+build/
+dist/
+*.egg-info/
+npm-debug.log*

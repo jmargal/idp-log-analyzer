@@ -1,0 +1,252 @@
+"use strict";
+
+const childProcess = require("child_process");
+const EventEmitter = require("events");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+
+const QUALITY_ROOT = __dirname;
+const DEFAULT_BACKEND_ROOT = path.resolve(QUALITY_ROOT, "..", "LogAnalyzerAI_Copilot_Starter");
+const DEFAULT_FRONTEND_ROOT = path.resolve(QUALITY_ROOT, "..", "LogAnalyzerAI_Frontend");
+const REPORTS_ROOT = path.join(QUALITY_ROOT, "reports");
+const MAX_OUTPUT = 500000;
+
+function createQualityServer(options = {}) {
+  const backendRoot = options.backendRoot || DEFAULT_BACKEND_ROOT;
+  const frontendRoot = options.frontendRoot || DEFAULT_FRONTEND_ROOT;
+  const python = options.pythonExecutable || path.join(
+    backendRoot, ".venv", process.platform === "win32" ? "Scripts\\python.exe" : "bin/python"
+  );
+  const runner = options.runner || ((command, args, cwd) => childProcess.spawn(
+    command, args, { cwd, windowsHide: true, env: process.env }
+  ));
+  const state = { active: null, history: [] };
+
+  const checks = {
+    backend: {
+      label: "Tests backend",
+      steps: [{ command: python, args: ["-m", "pytest", "-q"], cwd: backendRoot }],
+    },
+    coverage: {
+      label: "Cobertura backend",
+      report: "coverage.json",
+      steps: [{
+        command: python,
+        args: [
+          "-m", "pytest", "tests", "-q", "--cov=app",
+          `--cov-report=json:${path.join(REPORTS_ROOT, "coverage.json")}`,
+        ],
+        cwd: backendRoot,
+      }],
+    },
+    quality: {
+      label: "Lint y tipos",
+      steps: [
+        { command: python, args: ["-m", "ruff", "check", "."], cwd: backendRoot },
+        { command: python, args: ["-m", "ruff", "format", "--check", "."], cwd: backendRoot },
+        { command: python, args: ["-m", "mypy"], cwd: backendRoot },
+      ],
+    },
+    frontend: {
+      label: "Tests frontal",
+      steps: [
+        { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["test"], cwd: frontendRoot },
+        { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["run", "check"], cwd: frontendRoot },
+      ],
+    },
+    performance: {
+      label: "Rendimiento sintético",
+      report: "performance.json",
+      steps: [{
+        command: python,
+        args: [path.join("tools", "performance_probe.py"), "--iterations", "10"],
+        cwd: backendRoot,
+      }],
+    },
+  };
+
+  function json(response, status, body) {
+    response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+    response.end(JSON.stringify(body));
+  }
+
+  function safeOutput(job, chunk) {
+    const text = String(chunk);
+    job.output += text;
+    if (job.output.length > MAX_OUTPUT) {
+      job.output = job.output.slice(-MAX_OUTPUT);
+      job.outputTruncated = true;
+    }
+  }
+
+  function runStep(job, definition, index) {
+    const step = definition.steps[index];
+    job.step = index + 1;
+    let processHandle;
+    try {
+      processHandle = runner(step.command, step.args, step.cwd);
+    } catch (error) {
+      job.finishedAt = new Date().toISOString();
+      job.status = "failed";
+      job.output += `\nNo se pudo iniciar el proceso: ${error.message}\n`;
+      return;
+    }
+    const stdout = processHandle.stdout || new EventEmitter();
+    const stderr = processHandle.stderr || new EventEmitter();
+    stdout.on("data", (chunk) => safeOutput(job, chunk));
+    stderr.on("data", (chunk) => safeOutput(job, chunk));
+    processHandle.on("error", (error) => {
+      job.finishedAt = new Date().toISOString();
+      job.status = "failed";
+      job.output += `\nError al ejecutar: ${error.message}\n`;
+    });
+    processHandle.on("close", (code) => {
+      if (job.status === "failed") return;
+      if (code !== 0) {
+        job.finishedAt = new Date().toISOString();
+        job.status = "failed";
+        job.exitCode = code;
+        return;
+      }
+      if (index + 1 < definition.steps.length) {
+        runStep(job, definition, index + 1);
+        return;
+      }
+      if (definition.report === "performance.json") {
+        const match = job.output.match(/(\{\s*"kind":\s*"local-performance-probe"[\s\S]*\})\s*$/);
+        if (match) fs.writeFileSync(path.join(REPORTS_ROOT, definition.report), match[1]);
+      }
+      job.finishedAt = new Date().toISOString();
+      job.status = "passed";
+      job.exitCode = 0;
+    });
+  }
+
+  function startCheck(name) {
+    const definition = checks[name];
+    if (!definition) return null;
+    if (state.active && state.active.status === "running") return false;
+    fs.mkdirSync(REPORTS_ROOT, { recursive: true });
+    const job = {
+      id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      check: name,
+      label: definition.label,
+      status: "running",
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      exitCode: null,
+      step: 0,
+      totalSteps: definition.steps.length,
+      output: "",
+      outputTruncated: false,
+    };
+    state.active = job;
+    state.history.unshift(job);
+    state.history = state.history.slice(0, 10);
+    runStep(job, definition, 0);
+    return job;
+  }
+
+  return http.createServer((request, response) => {
+    response.setHeader("Content-Security-Policy", [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+    ].join("; "));
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("Cache-Control", "no-store");
+    const url = new URL(request.url, "http://127.0.0.1");
+
+    if (request.method === "GET" && url.pathname === "/api/status") {
+      json(response, 200, {
+        active: state.active,
+        history: state.history,
+        checks: Object.keys(checks).map((name) => ({ name, label: checks[name].label })),
+      });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/api/report/coverage") {
+      const report = path.join(REPORTS_ROOT, "coverage.json");
+      if (!fs.existsSync(report)) return json(response, 404, { error: "Cobertura no generada." });
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(fs.readFileSync(report));
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/api/report/performance") {
+      const report = path.join(REPORTS_ROOT, "performance.json");
+      if (!fs.existsSync(report)) return json(response, 404, { error: "Rendimiento no medido." });
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(fs.readFileSync(report));
+      return;
+    }
+    if (request.method === "POST" && url.pathname.startsWith("/api/run/")) {
+      const origin = request.headers.origin;
+      const host = request.headers.host;
+      if (origin) {
+        try {
+          if (!["http:", "https:"].includes(new URL(origin).protocol) || new URL(origin).host !== host) {
+            return json(response, 403, { error: "Origen no permitido." });
+          }
+        } catch (error) {
+          if (error instanceof TypeError) {
+            return json(response, 403, { error: "Origen no permitido." });
+          }
+          throw error;
+        }
+      }
+      const result = startCheck(url.pathname.slice("/api/run/".length));
+      if (result === null) return json(response, 404, { error: "Comprobación no válida." });
+      if (result === false) return json(response, 409, { error: "Ya hay una comprobación activa." });
+      return json(response, 202, result);
+    }
+    if (!["GET", "HEAD"].includes(request.method)) {
+      response.writeHead(405, { Allow: "GET, HEAD, POST" });
+      response.end();
+      return;
+    }
+
+    const resource = url.pathname === "/" ? "/index.html" : url.pathname;
+    const filename = path.resolve(QUALITY_ROOT, "public", `.${resource}`);
+    const publicRoot = path.join(QUALITY_ROOT, "public");
+    if (!filename.startsWith(`${publicRoot}${path.sep}`)) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    fs.readFile(filename, (error, content) => {
+      if (error) {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      const types = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css" };
+      response.setHeader("Content-Type", `${types[path.extname(filename)] || "text/plain"}; charset=utf-8`);
+      response.end(request.method === "HEAD" ? undefined : content);
+    });
+  });
+}
+
+module.exports = { createQualityServer };
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 5174);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error("PORT no valido.");
+    process.exitCode = 1;
+  } else {
+    const server = createQualityServer();
+    server.on("error", () => {
+      console.error("No se pudo iniciar la consola. Comprueba si el puerto esta ocupado.");
+      process.exitCode = 1;
+    });
+    server.listen(port, "127.0.0.1", () => {
+      console.log(`Consola de calidad disponible en http://127.0.0.1:${port}/`);
+    });
+  }
+}

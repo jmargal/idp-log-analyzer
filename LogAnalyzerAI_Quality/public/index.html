@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LogAnalyzer AI · Calidad</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Herramienta local de desarrollo</p>
+    <h1>Calidad de LogAnalyzer AI</h1>
+    <p>Ejecuta pruebas, comprueba la cobertura y mide el rendimiento sobre fixtures sintéticas.</p>
+  </header>
+  <main>
+    <section aria-labelledby="checks-title">
+      <h2 id="checks-title">Comprobaciones</h2>
+      <div class="checks">
+        <button data-check="backend">Tests backend</button>
+        <button data-check="coverage">Cobertura backend</button>
+        <button data-check="quality">Lint y tipos</button>
+        <button data-check="frontend">Tests frontal</button>
+        <button data-check="performance">Rendimiento</button>
+      </div>
+      <p id="status" role="status">Conectando…</p>
+      <pre id="output" aria-label="Salida de la ejecución">Todavía no se ha ejecutado ninguna comprobación.</pre>
+    </section>
+    <section class="metrics" aria-labelledby="metrics-title">
+      <h2 id="metrics-title">Últimos informes</h2>
+      <article>
+        <h3>Cobertura</h3>
+        <p id="coverage-summary">No hay informe de cobertura.</p>
+        <meter id="coverage-meter" min="0" max="100" value="0"></meter>
+      </article>
+      <article>
+        <h3>Rendimiento</h3>
+        <div id="performance-summary">No hay medición local.</div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
