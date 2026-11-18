@@ -1,0 +1,4 @@
+192.0.2.20 - - [28/Oct/2026:11:00:00 +0000] "GET /api/orders/search?q=shoes HTTP/1.1" 404 12 "-" "Mozilla/5.0 (X11; Linux x86_64) SyntheticAgent/1.0"
+192.0.2.21 - - [28/Oct/2026:11:00:01 +0000] "GET /api/orders/search?token=secret123&user=a@example.com HTTP/1.1" 404 12 "https://referer.example.org/private" "Mozilla/5.0 (X11; Linux x86_64) SyntheticAgent/1.0"
+192.0.2.22 - - [28/Oct/2026:11:00:02 +0000] "GET /api/orders/search HTTP/1.1" 404 12 "-" "Mozilla/5.0 (X11; Linux x86_64) SyntheticAgent/1.0"
+198.51.100.30 - - [28/Oct/2026:11:00:03 +0000] "POST /api/payments HTTP/1.1" 500 27 "-" "Mozilla/5.0 (X11; Linux x86_64) SyntheticAgent/1.0"

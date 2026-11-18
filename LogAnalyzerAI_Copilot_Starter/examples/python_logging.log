@@ -1,0 +1,7 @@
+2026-11-06 09:00:00,001 - demo.orders - INFO - Procesando pedidoId=101
+2026-11-06 09:00:01,250 - demo.orders - ERROR - Cantidad de pedido no valida
+Traceback (most recent call last):
+  File "/demo/orders.py", line 12, in process_order
+    return int("tres")
+ValueError: invalid literal for int() with base 10: 'tres'
+2026-11-06 09:00:02,000 - demo.orders - WARN - Pedido enviado a revision manual

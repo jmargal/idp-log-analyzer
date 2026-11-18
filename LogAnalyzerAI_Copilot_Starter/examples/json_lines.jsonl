@@ -1,0 +1,4 @@
+{"timestamp":"2026-11-06T09:00:00Z","level":"INFO","message":"Aplicacion iniciada","service":"orders-demo"}
+{"time":"2026-11-06T09:00:01Z","severity":"WARNING","msg":"Consulta lenta pedidoId=101","logger":"demo.orders"}
+{"timestamp":"2026-11-06T09:00:02Z","level":"ERROR","message":"Consulta fallida pedidoId=102","exception_type":"java.sql.SQLTimeoutException"}
+{"timestamp":"2026-11-06T09:00:03Z","level":"CRITICAL","message":"Base de datos no disponible","logger":"demo.database"}

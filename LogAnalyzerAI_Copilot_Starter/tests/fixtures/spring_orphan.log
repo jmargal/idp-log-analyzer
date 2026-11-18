@@ -1,0 +1,4 @@
+Picked up JAVA_TOOL_OPTIONS: -Xmx512m
+
+2026-10-28 10:15:02.123  INFO 4321 --- [           main] o.example.OrderApplication : Starting OrderApplication
+2026-10-28 10:15:03.456 ERROR 4321 --- [           main] o.example.OrderService : Connection refused

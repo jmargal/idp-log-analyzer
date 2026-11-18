@@ -1,0 +1,18 @@
+{
+  "name": "loganalyzer-ai-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Frontal independiente de LogAnalyzer AI para consultar la API de logs.",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node test/server.test.js",
+    "check": "node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=12.22"
+  },
+  "dependencies": {
+    "serve-handler": "6.1.7"
+  }
+}

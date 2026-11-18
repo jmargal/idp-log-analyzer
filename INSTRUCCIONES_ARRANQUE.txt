@@ -1,0 +1,182 @@
+LOGANALYZER AI - ARRANQUE EN WINDOWS (POWERSHELL)
+================================================
+
+El proyecto necesita dos terminales abiertas: backend Python y frontend Node.
+Ejecuta los comandos de cada bloque en orden. Si alguno falla, detente y
+resuelve el error antes de continuar.
+
+1. REQUISITOS
+-------------
+Instala Python 3.11 o superior y Node.js LTS con npm.
+Comprueba que estan disponibles:
+
+py -3 --version
+node --version
+npm --version
+
+Las rutas de esta guia suponen que el proyecto esta en C:\idp.
+No necesitas claves de IA para arrancar, previsualizar ni analizar logs de forma
+determinista. El diagnostico IA es una accion aparte, explicita y opcional.
+
+2. PREPARACION DEL BACKEND (SOLO LA PRIMERA VEZ)
+----------------------------------------------
+En la terminal 1:
+
+cd C:\idp\LogAnalyzerAI_Copilot_Starter
+
+Si todavia no existe la carpeta .venv, crea el entorno virtual:
+
+py -3 -m venv .venv
+
+Instala las dependencias (repetir tambien cuando cambien):
+
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+Se usa directamente el Python del entorno virtual; no hace falta activarlo
+ni cambiar la politica de ejecucion de PowerShell.
+
+3. PREPARACION DE LA BASE DE DATOS
+----------------------------------
+Arrancar FastAPI NO crea ni migra las tablas.
+Ejecuta esta seccion desde la carpeta del backend y con la API detenida.
+
+El valor predeterminado es SQLite en .\data\loganalyzer.db.
+Antes de continuar, revisa tu .env privado y la variable DATABASE_URL:
+si apuntan a otra base, utiliza la ruta y el respaldo correspondientes.
+No publiques el contenido de .env ni lo subas a Git.
+
+A) Si la base es NUEVA:
+
+New-Item -ItemType Directory -Force .\data | Out-Null
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic current
+
+B) Si la base YA EXISTE:
+
+No la borres ni la recrees. Comprueba primero la revision:
+
+.\.venv\Scripts\python.exe -m alembic current
+
+Si ya indica la revision actual (head), no necesitas migrarla.
+Si necesita actualizarse, hazlo solo con autorizacion del propietario.
+Deten todos los procesos que puedan escribir en ella. Si hay WAL pendiente
+o no puedes garantizar el cierre, usa un respaldo SQLite consistente:
+no copies unicamente el archivo .db mientras este en uso.
+
+Para la ruta predeterminada, crea un respaldo fuera del repositorio:
+
+New-Item -ItemType Directory -Force "$env:USERPROFILE\LogAnalyzerAI_Backups" | Out-Null
+$copia = Join-Path "$env:USERPROFILE\LogAnalyzerAI_Backups" ("loganalyzer-" + (Get-Date -Format "yyyyMMdd-HHmmssfff") + ".db")
+Copy-Item .\data\loganalyzer.db $copia -ErrorAction Stop
+Get-FileHash .\data\loganalyzer.db
+Get-FileHash $copia
+
+Los hashes deben coincidir. Si la copia falla o los hashes no coinciden,
+NO continues. Guarda el respaldo con acceso restringido.
+Despues de verificarlo:
+
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic check
+
+4. ARRANCAR EL BACKEND (TERMINAL 1)
+----------------------------------
+cd C:\idp\LogAnalyzerAI_Copilot_Starter
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+Deja esta terminal abierta.
+Documentacion de la API: http://127.0.0.1:8000/docs
+La raiz http://127.0.0.1:8000/ devuelve 404; es normal.
+
+5. ARRANCAR EL FRONTEND (TERMINAL 2)
+-----------------------------------
+cd C:\idp\LogAnalyzerAI_Frontend
+
+Solo la primera vez, o cuando cambien las dependencias:
+
+npm ci
+
+En cada arranque:
+
+npm start
+
+Deja esta terminal abierta.
+Abre en el navegador: http://127.0.0.1:5173/
+Usa 127.0.0.1 en ambos servicios, no lo mezcles con localhost.
+
+6. COMPROBAR EL ARRANQUE
+------------------------
+En una tercera terminal PowerShell:
+
+(Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/openapi.json).StatusCode
+(Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5173/).StatusCode
+
+Ambos comandos deben devolver 200.
+En la interfaz, selecciona este archivo de ejemplo:
+C:\idp\LogAnalyzerAI_Copilot_Starter\examples\spring_boot.log
+
+Con deteccion automatica, pulsa Previsualizar: deben aparecer 6 lineas,
+4 eventos y 2 incidencias. Analizar y guardar requiere la base migrada.
+Usa solo logs sinteticos; el saneado no garantiza anonimato completo.
+
+7. DETENER Y VOLVER A ARRANCAR
+------------------------------
+Pulsa Ctrl+C en cada una de las dos terminales de los servidores.
+Para volver a arrancar, repite solamente los apartados 4 y 5, omitiendo
+npm ci si las dependencias ya estan instaladas y no han cambiado.
+
+8. NOTAS DE CONFIGURACION
+-------------------------
+El backend lee su .env privado y las variables de entorno.
+El frontend lee variables de entorno, pero NO carga .env automaticamente.
+Con los valores predeterminados no necesitas cambiar puertos ni CORS.
+Si personalizas puertos, ajusta PORT y API_BASE_URL en el frontend y
+FRONTEND_ORIGINS en el backend. Reinicia ambos servicios despues.
+
+AUTH_ENABLED=false es el modo local predeterminado y no aisla los analisis
+entre usuarios. Para activar el modo multiusuario, configura AUTH_ENABLED=true
+en el .env privado del backend y reinicia la API. La interfaz mostrara Acceder
+y Crear cuenta; registra la primera cuenta desde el navegador y luego inicia
+sesion. No envies la contrasena al asistente.
+
+Con AUTH_ENABLED=true, cada usuario solo ve sus analisis nuevos y recursos
+propios. Los analisis antiguos sin propietario no se asignan automaticamente;
+permanecen en la base pero no aparecen en el historial de usuarios. No se
+reasignan ni migran datos antiguos como parte del arranque. Si ya tienes
+cuentas activadas, conserva esa configuracion y no desactives la autenticacion
+para solucionar un problema de arranque.
+
+Mantiene ambos servicios en 127.0.0.1; no los expongas a la red.
+
+El diagnostico IA esta implementado y solo se solicita desde el boton
+"Diagnosticar con IA" o el POST /api/v1/analyses/{id}/diagnose. No se ejecuta
+al arrancar, previsualizar, guardar ni consultar analisis. Puede enviar
+evidencias saneadas al proveedor y generar costes; el saneado no garantiza
+anonimato.
+
+AI_PROVIDER=disabled es el valor predeterminado; fake es solo para pruebas.
+Gemini se configura como proveedor primario mediante AI_PROVIDER=gemini,
+AI_MODEL y AI_API_KEY. OpenAI es un respaldo opcional, desactivado por defecto:
+AI_FALLBACK_PROVIDER=openai, AI_FALLBACK_MODEL y AI_FALLBACK_API_KEY. Las claves
+deben configurarse solo en el .env privado del backend, nunca en el frontend,
+Git o el chat. Las claves que se hayan compartido deben revocarse y rotarse
+antes de probar proveedores reales.
+
+Cuando el respaldo esta activado, un timeout propio de la fase Gemini tambien
+puede iniciar una solicitud OpenAI. Cada fase dispone de hasta el 45% de
+AI_TIMEOUT_SECONDS; el 10% restante deja margen y el timeout total sigue siendo
+el limite absoluto. El respaldo puede enviar las mismas evidencias a otro
+proveedor y generar otro coste. Reinicia el backend tras cambiar su .env; no
+hace falta reiniciar el frontend.
+
+Los eventos de cada intento IA aparecen en la terminal del backend (APP_LOG_LEVEL=INFO).
+Busca ai_provider_call_started/ai_provider_call_completed o
+ai_provider_call_failed. Cada intento incluye el mismo call_id correlacionado,
+provider, model y duration_ms. En fallos veras error_code, stage y upstream_status;
+ai_fallback_selected indica que se intento OpenAI y
+ai_diagnosis_finished muestra el proveedor final. Por seguridad, nunca se registran
+prompts, respuestas completas, logs/Markdown, IDs de analisis ni claves.
+
+Referencia ampliada:
+C:\idp\LogAnalyzerAI_Copilot_Starter\docs\07-operacion\LOCAL_SETUP_AND_RUN.md
+C:\idp\LogAnalyzerAI_Frontend\README.md

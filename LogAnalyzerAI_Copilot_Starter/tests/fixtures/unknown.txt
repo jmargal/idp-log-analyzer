@@ -1,0 +1,3 @@
+Este archivo no sigue ningún formato de log soportado.
+Solo contiene texto libre, sin fechas ni niveles.
+ERROR aislado sin estructura reconocible

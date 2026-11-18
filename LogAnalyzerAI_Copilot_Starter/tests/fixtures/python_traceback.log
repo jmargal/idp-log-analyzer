@@ -1,0 +1,11 @@
+2026-10-28 10:20:00,001 - app.orders.service - INFO - Processing order 43
+2026-10-28 10:20:00,250 - app.orders.service - ERROR - Failed to parse order payload
+Traceback (most recent call last):
+  File "/srv/app/orders/service.py", line 88, in process_order
+    quantity = parse_quantity(payload)
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/srv/app/orders/parsing.py", line 21, in parse_quantity
+    return int(payload["quantity"])
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'tres'
+2026-10-28 10:20:01,000 - app.orders.service - INFO - Order 43 moved to manual review

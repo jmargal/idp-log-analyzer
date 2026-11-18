@@ -1,0 +1,5 @@
+2026-10-28T10:15:02.123Z ERROR 1234 --- [orders] [main] o.example.OrderService : Query failed
+java.sql.SQLTimeoutException: Query timed out
+    at o.example.OrderService.save(OrderService.java:58)
+    at o.example.OrderController.create(OrderController.java:22)
+2026-10-28T10:15:03.100Z INFO 1234 --- [orders] [main] o.example.OrderService : Retrying

@@ -1,0 +1,6 @@
+2026-11-06T09:00:00.000Z INFO 1234 --- [orders-demo] [main] o.example.OrderService : Aplicacion iniciada
+2026-11-06T09:00:01.100Z WARN 1234 --- [orders-demo] [main] o.example.OrderService : Consulta lenta pedidoId=101
+2026-11-06T09:00:02.200Z ERROR 1234 --- [orders-demo] [main] o.example.OrderService : Consulta fallida pedidoId=102
+java.sql.SQLTimeoutException: Tiempo de espera agotado
+    at o.example.OrderService.save(OrderService.java:58)
+2026-11-06T09:00:03.300Z INFO 1234 --- [orders-demo] [main] o.example.OrderService : Reintento programado

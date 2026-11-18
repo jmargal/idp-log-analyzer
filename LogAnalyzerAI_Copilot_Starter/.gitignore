@@ -1,0 +1,18 @@
+# Entorno y dependencias
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Cachés de herramientas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secretos y datos locales (nunca versionar)
+.env
+data/
+*.db
+*.sqlite3

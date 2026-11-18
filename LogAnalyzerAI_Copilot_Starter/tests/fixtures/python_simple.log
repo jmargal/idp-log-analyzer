@@ -1,0 +1,3 @@
+2026-10-28 10:15:02,123 - app.orders.service - INFO - Order 42 created
+2026-10-28 10:15:03,456 - app.payments - WARNING - Payment gateway slow: 2300 ms
+2026-10-28 10:15:04,789 - app.orders.service - ERROR - Could not reserve stock for order 42

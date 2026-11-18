@@ -1,0 +1,5 @@
+{"timestamp":"2026-10-28T10:15:02Z","level":"INFO","message":"Service started","logger":"app.main","service":"orders"}
+{"time":"2026-10-28T10:15:03+02:00","severity":"WARNING","msg":"Slow query detected","logger":"app.db"}
+{"timestamp":"2026-10-28T10:15:04.250Z","severity":"error","message":"Payment failed","exception_type":"PaymentTimeoutError","service":"payments"}
+{"time":"2026-10-28T10:15:05","level":"fatal","msg":"Out of memory"}
+{"timestamp":"2026-10-28T10:15:06Z","message":"Heartbeat"}

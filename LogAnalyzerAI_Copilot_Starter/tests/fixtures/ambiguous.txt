@@ -1,0 +1,4 @@
+2026-10-28T10:15:02.123Z ERROR 1234 --- [orders] [main] o.example.OrderService : Query failed
+2026-10-28 10:15:03,100 - app.orders - ERROR - Query failed
+2026-10-28T10:15:04.123Z INFO 1234 --- [orders] [main] o.example.OrderService : Retrying
+2026-10-28 10:15:05,100 - app.orders - INFO - Retrying

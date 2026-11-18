@@ -1,0 +1,3 @@
+{"timestamp":"2026-11-06T09:00:00Z","level":"ERROR","message":"Tiempo de espera agotado"}
+{esta linea no es JSON valido
+{"time":"2026-11-06T09:00:01Z","severity":"INFO","msg":"Reintento programado"}
