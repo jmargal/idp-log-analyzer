@@ -285,8 +285,72 @@ function createQualityServer(options = {}) {
     return job;
   }
 
+  function startRequirement(requirementId) {
+    if (!/^RB-\d{3}$/.test(requirementId)) return null;
+    const requirement = traceability.selectionForRequirement({
+      backendRoot, mappingPath, requirementId,
+    });
+    if (!requirement.known) return null;
+    if (!requirement.runnable.length) {
+      return { manual: true, requirementId };
+    }
+    if (state.active && state.active.status === "running") return false;
+    fs.mkdirSync(reportsRoot, { recursive: true });
+    const safeSelectionPath = path.join(reportsRoot, `${requirementId}-selection.txt`);
+    const safeJunitPath = path.join(reportsRoot, `${requirementId}-junit.xml`);
+    fs.writeFileSync(safeSelectionPath, `${requirement.runnable.join("\n")}\n`);
+    const definition = {
+      label: `Pruebas ${requirementId}`,
+      reports: [`${requirementId}-junit.xml`],
+      steps: [{
+        command: python,
+        args: ["-m", "pytest", "-q", `@${safeSelectionPath}`, `--junitxml=${safeJunitPath}`],
+        cwd: backendRoot,
+      }],
+    };
+    const job = {
+      id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      check: `requirement:${requirementId}`,
+      requirementId,
+      label: definition.label,
+      status: "running",
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      exitCode: null,
+      step: 0,
+      totalSteps: definition.steps.length,
+      output: requirement.missing.length
+        ? `Aviso: ${requirement.missing.length} referencias no existen.\n`
+        : "",
+      outputTruncated: false,
+      summary: null,
+    };
+    state.active = job;
+    state.history.unshift(job);
+    state.history = state.history.slice(0, 10);
+    runStep(job, definition, 0);
+    return job;
+  }
+
   function buildMatrix() {
-    return traceability.buildTraceability({ backendRoot, mappingPath, junitPath });
+    const junitOverlays = {};
+    const globalJunitTime = fs.existsSync(junitPath) ? fs.statSync(junitPath).mtimeMs : 0;
+    if (fs.existsSync(reportsRoot)) {
+      for (const entry of fs.readdirSync(reportsRoot)) {
+        const match = /^(RB-\d{3})-junit\.xml$/.exec(entry);
+        if (!match) continue;
+        const overlayPath = path.join(reportsRoot, entry);
+        if (fs.statSync(overlayPath).mtimeMs >= globalJunitTime) {
+          junitOverlays[match[1]] = overlayPath;
+        }
+      }
+    }
+    return traceability.buildTraceability({
+      backendRoot,
+      mappingPath,
+      junitPath,
+      junitOverlays,
+    });
   }
 
   function reportStatus() {
@@ -370,9 +434,16 @@ function createQualityServer(options = {}) {
           throw error;
         }
       }
-      const result = startCheck(url.pathname.slice("/api/run/".length));
+      const requested = url.pathname.slice("/api/run/".length);
+      const requirementId = /^requirement\/(RB-\d{3})$/.exec(requested);
+      const result = requirementId
+        ? startRequirement(requirementId[1])
+        : startCheck(requested);
       if (result === null) return json(response, 404, { error: "Comprobación no válida." });
       if (result === false) return json(response, 409, { error: "Ya hay una comprobación activa." });
+      if (result.manual) return json(response, 409, {
+        error: `${result.requirementId} requiere verificación manual o no tiene pruebas ejecutables.`,
+      });
       return json(response, 202, result);
     }
     if (!["GET", "HEAD"].includes(request.method)) {

@@ -93,6 +93,18 @@ function selection({ backendRoot, mappingPath }) {
   };
 }
 
+function selectionForRequirement({ backendRoot, mappingPath, requirementId }) {
+  const mapping = readMapping(mappingPath);
+  const exists = createSelectorChecker(backendRoot);
+  const selectors = [...new Set(mapping.requirements[requirementId] || [])];
+  return {
+    runnable: selectors.filter(exists),
+    missing: selectors.filter((selector) => !exists(selector)),
+    known: Object.prototype.hasOwnProperty.call(mapping.requirements, requirementId)
+      || Object.prototype.hasOwnProperty.call(mapping.manual || {}, requirementId),
+  };
+}
+
 function testStatus(exists, counts) {
   if (!exists) return "broken";
   if (!counts) return "pending";
@@ -108,13 +120,22 @@ function requirementStatus(tests, manual) {
   return "passed";
 }
 
-function buildTraceability({ backendRoot, mappingPath, junitPath }) {
+function buildTraceability({ backendRoot, mappingPath, junitPath, junitOverlays = {} }) {
   const mapping = readMapping(mappingPath);
   const requirements = parseRequirements(
     fs.readFileSync(path.join(backendRoot, ...mapping.specification.split("/")), "utf8")
   );
   const junitAvailable = fs.existsSync(junitPath);
   const junit = junitAvailable ? parseJunit(fs.readFileSync(junitPath, "utf8")) : null;
+  const overlays = {};
+  let latestOverlayTime = 0;
+  Object.keys(junitOverlays).forEach((id) => {
+    const overlayPath = junitOverlays[id];
+    if (overlayPath && fs.existsSync(overlayPath)) {
+      overlays[id] = parseJunit(fs.readFileSync(overlayPath, "utf8"));
+      latestOverlayTime = Math.max(latestOverlayTime, fs.statSync(overlayPath).mtimeMs);
+    }
+  });
   const exists = createSelectorChecker(backendRoot);
   const manualNotes = mapping.manual || {};
   const summary = {
@@ -133,8 +154,9 @@ function buildTraceability({ backendRoot, mappingPath, junitPath }) {
   const sections = [];
 
   requirements.forEach((requirement) => {
+    const requirementJunit = overlays[requirement.id] || junit;
     const tests = (mapping.requirements[requirement.id] || []).map((selector) => {
-      const counts = junit ? junit.get(selector) || null : null;
+      const counts = requirementJunit ? requirementJunit.get(selector) || null : null;
       if (counts && !countedSelectors.has(selector)) {
         countedSelectors.add(selector);
         summary.cases.passed += counts.passed;
@@ -165,8 +187,10 @@ function buildTraceability({ backendRoot, mappingPath, junitPath }) {
     generatedAt: new Date().toISOString(),
     specification: mapping.specification,
     junit: {
-      available: junitAvailable,
-      generatedAt: junitAvailable ? fs.statSync(junitPath).mtime.toISOString() : null,
+      available: junitAvailable || latestOverlayTime > 0,
+      generatedAt: latestOverlayTime > 0
+        ? new Date(Math.max(latestOverlayTime, junitAvailable ? fs.statSync(junitPath).mtimeMs : 0)).toISOString()
+        : junitAvailable ? fs.statSync(junitPath).mtime.toISOString() : null,
     },
     summary,
     sections,
@@ -176,4 +200,10 @@ function buildTraceability({ backendRoot, mappingPath, junitPath }) {
   };
 }
 
-module.exports = { parseRequirements, parseJunit, selection, buildTraceability };
+module.exports = {
+  parseRequirements,
+  parseJunit,
+  selection,
+  selectionForRequirement,
+  buildTraceability,
+};

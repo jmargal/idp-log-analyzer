@@ -225,6 +225,9 @@ pre { flex: 1; margin: 0; max-height: 350px; min-height: 250px; overflow: auto; 
 .trace-detail[hidden] { display: none; }
 .trace-detail header { display: flex; align-items: flex-start; gap: 12px; }
 .trace-detail h3 { margin: 0; font-size: .92rem; }
+.trace-run-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: rgba(8, 145, 178, .06); }
+.trace-run-row p { margin: 0; color: var(--muted); font-size: .68rem; line-height: 1.5; }
+.trace-run-button { width: auto; min-width: 150px; margin: 0; padding: 10px 14px; text-align: center; }
 .trace-pill { flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; color: #04121f; background: var(--st); font-size: .6rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .trace-pill.st-pending, .trace-pill.st-uncovered { color: #e2e8f0; }
 .trace-description { margin: 10px 0 12px; color: #b6c6db; font-size: .74rem; line-height: 1.55; }

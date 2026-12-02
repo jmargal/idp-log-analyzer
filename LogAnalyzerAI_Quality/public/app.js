@@ -43,6 +43,11 @@ function setBusy(running) {
     button.disabled = running;
     button.setAttribute("aria-disabled", String(running));
   });
+  const requirementButton = byId("trace-detail-run");
+  if (requirementButton) {
+    requirementButton.disabled = running;
+    requirementButton.setAttribute("aria-disabled", String(running));
+  }
 }
 
 function setGate(name, status, detail) {
@@ -115,6 +120,17 @@ function renderRequirementDetail() {
   const manual = byId("trace-detail-manual");
   manual.hidden = !requirement.manual;
   manual.textContent = requirement.manual ? `Verificación manual: ${requirement.manual}` : "";
+  const runButton = byId("trace-detail-run");
+  const runnable = requirement.tests.some((test) => test.status !== "broken");
+  runButton.disabled = !runnable || Boolean(latestState.active && latestState.active.status === "running");
+  runButton.textContent = runnable ? `Ejecutar ${requirement.id}` : "Sin prueba ejecutable";
+  runButton.dataset.requirement = requirement.id;
+  setText(
+    "trace-detail-run-note",
+    runnable
+      ? "Ejecuta únicamente las pruebas enlazadas a este requisito, sin bloquear ni recalcular los demás."
+      : "Este requisito necesita verificación manual o no tiene pruebas ejecutables.",
+  );
   const list = byId("trace-detail-tests");
   list.textContent = "";
   requirement.tests.forEach((test) => {
@@ -534,6 +550,27 @@ byId("trace-export").addEventListener("click", () => {
   // BOM y punto y coma para que Excel en español abra el CSV con acentos y columnas correctas.
   const csv = `\ufeff${rows.map((row) => row.map(csvCell).join(";")).join("\r\n")}`;
   downloadBlob(csv, "text/csv;charset=utf-8", `loganalyzer-trazabilidad-${new Date().toISOString().slice(0, 10)}.csv`);
+});
+
+byId("trace-detail-run").addEventListener("click", async () => {
+  const button = byId("trace-detail-run");
+  const requirementId = button.dataset.requirement;
+  if (!requirementId) return;
+  setBusy(true);
+  setText("status", `Iniciando pruebas de ${requirementId}…`);
+  statusDot.className = "status-dot running";
+  outputNode.textContent = `Preparando ${requirementId}…`;
+  try {
+    const response = await fetch(`/api/run/requirement/${requirementId}`, { method: "POST" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "No se pudo iniciar el requisito.");
+    await refresh();
+  } catch (error) {
+    setText("status", error.message);
+    statusDot.className = "status-dot failed";
+    setBusy(false);
+    renderRequirementDetail();
+  }
 });
 
 async function loop() {

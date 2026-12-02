@@ -77,6 +77,12 @@ function testTraceabilityModule() {
     assert.deepEqual(matrix.summary.cases, { passed: 2, failed: 1, skipped: 0 }, "cada prueba se cuenta una vez");
     assert.deepEqual(matrix.unknownRequirements, ["RB-999"]);
     assert.deepEqual(traceability.selection({ backendRoot: root, mappingPath }).missing, ["tests/unit/test_a.py::test_missing"]);
+    assert.deepEqual(
+      traceability.selectionForRequirement({
+        backendRoot: root, mappingPath, requirementId: "RB-001",
+      }).runnable,
+      ["tests/unit/test_a.py::test_ok"],
+    );
   } finally {
     fs.rmdirSync(root, { recursive: true });
   }
@@ -135,6 +141,7 @@ async function main() {
     assert.ok(index.body.includes('id="trace-grid"'));
     assert.ok(index.body.includes('data-check="traceability"'));
     assert.ok(index.body.includes('data-gate="traceability"'));
+    assert.ok(index.body.includes('id="trace-detail-run"'));
     assert.ok(index.headers["content-security-policy"].includes("frame-ancestors 'none'"));
     assert.equal((await request(server, "/package.json")).status, 404);
     assert.equal((await request(server, "/api/run/desconocido", "POST")).status, 404);
@@ -180,6 +187,16 @@ async function main() {
     const selected = fs.readFileSync(selectionFile, "utf8").trim().split("\n");
     assert.equal(selected.length, matrix.summary.tests);
     assert.equal(JSON.parse((await request(server, "/api/status")).body).active.status, "passed");
+    const requirement = await request(server, "/api/run/requirement/RB-001", "POST");
+    assert.equal(requirement.status, 202);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const requirementRun = executions[executions.length - 1];
+    const requirementSelection = path.join(reportsRoot, "RB-001-selection.txt");
+    assert.ok(requirementRun.args.includes(`@${requirementSelection}`));
+    assert.ok(requirementRun.args.includes(`--junitxml=${path.join(reportsRoot, "RB-001-junit.xml")}`));
+    assert.ok(fs.readFileSync(requirementSelection, "utf8").includes("test_missing_log_cannot_be_replaced_by_context"));
+    assert.equal((await request(server, "/api/run/requirement/RB-036", "POST")).status, 409);
+    assert.equal((await request(server, "/api/run/requirement/RB-999", "POST")).status, 404);
     console.log("Pruebas de la consola de calidad correctas.");
   } finally {
     await new Promise((resolve) => server.close(resolve));

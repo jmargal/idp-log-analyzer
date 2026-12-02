@@ -57,6 +57,10 @@ con pruebas automatizadas reales del backend:
 - Cada requisito aparece como **Verificado**, **Fallido**, **Sin ejecutar**, **Manual**,
   **Traza rota** (la prueba citada ya no existe) o **Sin pruebas**. Al pulsar una celda se ven
   sus pruebas y casos parametrizados; **Exportar CSV** descarga la matriz como evidencia.
+- Cada requisito automatizado puede ejecutarse de forma independiente desde su detalle
+  con **Ejecutar RB-XXX**. La consola guarda un informe JUnit separado para ese requisito
+  y actualiza únicamente su resultado, sin borrar la evidencia de los demás. Los requisitos
+  manuales o sin pruebas ejecutables muestran una explicación en lugar del botón activo.
 - `npm test` comprueba que el mapeo real cubre las 67 RB y que no cita pruebas inexistentes:
   renombrar o borrar una prueba enlazada hace fallar la consola.
 
