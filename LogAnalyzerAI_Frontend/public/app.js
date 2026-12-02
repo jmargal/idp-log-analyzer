@@ -1020,6 +1020,86 @@ function initializeFixedHistoryComboboxes() {
   }
 }
 
+function closeEnhancedSelect(wrapper) {
+  wrapper.querySelector(".enhanced-select-options").hidden = true;
+  wrapper.querySelector(".enhanced-select-trigger").setAttribute("aria-expanded", "false");
+}
+
+function syncEnhancedSelect(select, trigger, options) {
+  const selected = select.options[select.selectedIndex];
+  trigger.querySelector("span").textContent = selected ? selected.textContent : "Seleccionar";
+  trigger.disabled = select.disabled;
+  trigger.classList.toggle("disabled", select.disabled);
+  options.replaceChildren();
+  for (const item of select.options) {
+    const option = element("button", item.textContent, "history-application-option");
+    option.type = "button";
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(item.selected));
+    option.disabled = item.disabled;
+    option.addEventListener("click", () => {
+      select.value = item.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      syncEnhancedSelect(select, trigger, options);
+      closeEnhancedSelect(options.parentElement);
+      trigger.focus();
+    });
+    options.append(option);
+  }
+}
+
+function initializeEnhancedSelects() {
+  for (const select of document.querySelectorAll("select")) {
+    if (select.dataset.enhanced === "true") continue;
+    select.dataset.enhanced = "true";
+    select.classList.add("enhanced-select-native");
+    select.tabIndex = -1;
+    const wrapper = element("span", "", "select-enhancer");
+    const trigger = element("button", "", "enhanced-select-trigger");
+    trigger.type = "button";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    const labelNode = select.closest("label");
+    const labelText = labelNode && labelNode.firstChild && labelNode.firstChild.textContent ? labelNode.firstChild.textContent.trim() : "";
+    const label = select.getAttribute("aria-label") || labelText || "Abrir opciones";
+    trigger.setAttribute("aria-label", label);
+    trigger.append(element("span", ""), icon("chevron-down"));
+    const options = element("span", "", "enhanced-select-options history-application-options");
+    options.setAttribute("role", "listbox");
+    options.hidden = true;
+    select.before(wrapper);
+    wrapper.append(select, trigger, options);
+    trigger.addEventListener("click", () => {
+      if (trigger.disabled) return;
+      for (const other of document.querySelectorAll(".select-enhancer")) if (other !== wrapper) closeEnhancedSelect(other);
+      syncEnhancedSelect(select, trigger, options);
+      options.hidden = !options.hidden;
+      trigger.setAttribute("aria-expanded", String(!options.hidden));
+      refreshIcons();
+    });
+    trigger.addEventListener("keydown", (event) => {
+      if (!["ArrowDown", "Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      if (options.hidden) trigger.click();
+      const first = options.querySelector("button:not(:disabled)");
+      if (first) first.focus();
+    });
+    options.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { closeEnhancedSelect(wrapper); trigger.focus(); return; }
+      if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+      event.preventDefault();
+      const items = Array.from(options.querySelectorAll("button:not(:disabled)"));
+      const position = items.indexOf(document.activeElement);
+      const next = event.key === "ArrowDown" ? (position + 1) % items.length : (position - 1 + items.length) % items.length;
+      items[next].focus();
+    });
+    syncEnhancedSelect(select, trigger, options);
+    const observer = new MutationObserver(() => syncEnhancedSelect(select, trigger, options));
+    observer.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "selected"] });
+    select.addEventListener("change", () => syncEnhancedSelect(select, trigger, options));
+  }
+}
+
 function actionButton(iconName, label, action, danger) {
   const button = element("button", null, `icon-button row-detail${danger ? " danger-icon" : ""}`);
   button.type = "button";
@@ -1682,6 +1762,9 @@ byId("history-application-toggle").addEventListener("click", (event) => {
 });
 document.addEventListener("click", (event) => {
   if (event.target.closest(".history-combobox")) return;
+  if (!event.target.closest(".select-enhancer")) {
+    for (const wrapper of document.querySelectorAll(".select-enhancer")) closeEnhancedSelect(wrapper);
+  }
   closeHistoryApplicationOptions();
   for (const id of Object.keys(historyFixedOptions)) closeFixedHistoryCombobox(id);
 });
@@ -2010,6 +2093,7 @@ byId("history-filters").addEventListener("reset", () => setTimeout(() => {
   for (const id of Object.keys(historyFixedOptions)) syncFixedHistoryCombobox(id);
 }, 0));
 initializeFixedHistoryComboboxes();
+initializeEnhancedSelects();
 for (const container of document.querySelectorAll(".table-container")) {
   const bar = element("div", "", "table-control-bar");
   const button = element("button", "Contraer tabla", "table-collapse-button");

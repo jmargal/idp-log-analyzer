@@ -55,8 +55,8 @@ async function main() {
       assert.ok(index.body.includes(`id="${control}"`), control);
     }
     assert.ok(index.body.includes('id="report-export-format"'));
-    assert.ok(index.body.includes('src="/app.js?v=collapsible-tables-1"'));
-    assert.ok(index.body.includes('href="/app.css?v=collapsible-tables-1"'));
+    assert.ok(index.body.includes('src="/app.js?v=uniform-selects-1"'));
+    assert.ok(index.body.includes('href="/app.css?v=uniform-selects-1"'));
     assert.ok(index.body.includes('id="export-report"'));
     assert.ok(index.body.includes('<option value="html">HTML</option>'));
     assert.ok(index.body.includes('<option value="pdf">PDF</option>'));
@@ -95,7 +95,7 @@ async function main() {
     const chartsScript = await request(server, "/charts.js");
     assert.equal(chartsScript.status, 200);
     assert.ok(index.body.includes('src="/charts.js?v=demo-1"'));
-    assert.ok(index.body.includes('href="/app.css?v=collapsible-tables-1"'));
+    assert.ok(index.body.includes('href="/app.css?v=uniform-selects-1"'));
     assert.ok(index.body.includes('class="auth-intro"'));
     assert.ok(index.body.includes('class="auth-benefits"'));
     assert.ok(index.body.includes('placeholder="tu.nombre"'));
