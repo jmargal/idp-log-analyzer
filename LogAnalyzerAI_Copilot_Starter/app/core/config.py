@@ -24,7 +24,10 @@ class Settings(BaseSettings):
     app_host: str = "127.0.0.1"
     app_port: int = Field(default=8000, ge=1, le=65535)
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "::1")
-    frontend_origins: tuple[str, ...] = ("http://127.0.0.1:5173",)
+    frontend_origins: tuple[str, ...] = (
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    )
     database_url: str = "sqlite:///./data/loganalyzer.db"
     auth_enabled: bool = False
     auth_cookie_secure: bool = False

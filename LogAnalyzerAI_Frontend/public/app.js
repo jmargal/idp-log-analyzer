@@ -27,6 +27,8 @@ let historyPage = 1;
 let selectionRevision = 0;
 let issuesRevision = 0;
 let historyRevision = 0;
+let historyApplicationOptionsAccount = 0;
+let historyApplications = [];
 let reportRevision = 0;
 let groupTimer = null;
 let saveLocked = false;
@@ -178,9 +180,11 @@ function setBusy(value) {
   byId("submit-button").querySelector("span").textContent = value ? "Procesando..." : "Analizar y guardar";
   byId("upload-status").classList.toggle("busy", value);
   document.querySelector(".results").setAttribute("aria-busy", String(value));
-  if (value && selectedFile) {
-    byId("empty-title").textContent = "Procesando archivo";
-    byId("empty-subtitle").textContent = selectedFile.name;
+  if (value) {
+    // Al abrir un analisis guardado no se procesa ningun archivo, aunque quede uno seleccionado.
+    const loadingStored = byId("intake-section").hidden;
+    byId("empty-title").textContent = loadingStored ? "Cargando analisis" : "Procesando archivo";
+    byId("empty-subtitle").textContent = loadingStored ? "" : selectedFile ? selectedFile.name : "";
   }
   updateDiagnosisControls();
 }
@@ -322,7 +326,18 @@ dropzone.addEventListener("drop", (event) => {
   chooseFile(event.dataTransfer.files[0]);
 });
 for (const name of ["dragover", "drop"]) document.addEventListener(name, (event) => event.preventDefault());
-byId("format").addEventListener("change", () => { saveLocked = false; if (selectedFile) { clearError(); clearResults(); setStatus("Formato actualizado"); } updateUploadButtons(); });
+byId("format").addEventListener("change", () => {
+  saveLocked = false;
+  if (selectedFile) {
+    clearError();
+    clearResults();
+    // Conserva el aviso si el archivo elegido sigue siendo invalido tras cambiar el formato.
+    const error = inputError();
+    if (error) showError("Entrada no valida", error);
+    setStatus(error ? "Archivo no valido" : "Formato actualizado");
+  }
+  updateUploadButtons();
+});
 
 async function submitUpload(persist) {
   if (!selectedFile || busy || inputError() || (persist && saveLocked)) return;
@@ -739,7 +754,8 @@ byId("close-group-dialog").addEventListener("click", () => byId("group-dialog").
 byId("copy-fingerprint").addEventListener("click", async () => { try { await navigator.clipboard.writeText(byId("group-fingerprint").textContent); byId("copy-status").textContent = "Copiada"; } catch (error) { byId("copy-status").textContent = "No se pudo copiar"; } });
 byId("download-context").addEventListener("click", () => { if (previewData && previewData.context) downloadText(previewData.context.sanitized_markdown, previewData.context.filename, "text/markdown;charset=utf-8"); });
 function showAPIError(error, title) {
-  showError(title || error.code || "Solicitud no completada", error.message || "La solicitud no se ha completado.", error.requestId);
+  // El codigo tecnico (p. ej. INVALID_DATE_RANGE) no se usa como titulo visible; la referencia permite el soporte.
+  showError(title || "No se pudo completar la operacion", error.message || "La solicitud no se ha completado.", error.requestId);
 }
 
 function configureGroupControls(saved) {
@@ -819,11 +835,17 @@ async function openAnalysis(id, created) {
     if (revision !== selectionRevision) return;
     renderSaved(data);
     await loadIssues();
+    // Carga el informe en segundo plano para habilitar exportar/descargar sin visitar la pestaña.
+    if (revision === selectionRevision && !reportData && !diagnosisRequest) loadReport();
     setStatus("Analisis guardado");
   } catch (error) {
     if (revision !== selectionRevision) return;
     if (created) { renderSaved(created); await loadIssues(); }
     byId("stored-status").textContent = created ? "Guardado; detalle pendiente" : "Detalle no disponible";
+    if (!created) {
+      byId("empty-title").textContent = "Analisis no disponible";
+      byId("empty-subtitle").textContent = error.code === "ANALYSIS_NOT_FOUND" ? "Puede haberse eliminado; vuelve al historial" : "Actualiza o vuelve al historial";
+    }
     showAPIError(error, created ? "Analisis guardado; no se pudo consultar el detalle" : "No se pudo abrir el analisis");
   } finally { if (revision === selectionRevision) setBusy(false); }
 }
@@ -862,11 +884,140 @@ function historyParameters() {
   const to = byId("history-to").value;
   return {
     page: historyPage, page_size: byId("history-page-size").value,
-    application: byId("history-application").value.trim(), format: byId("history-format").value,
+    application: byId("history-application").value, format: byId("history-format").value,
     status: byId("history-status").value, sort: byId("history-sort").value,
     created_from: from ? new Date(from).toISOString() : "",
     created_to: to ? new Date(to).toISOString() : "",
   };
+}
+
+async function loadHistoryApplicationOptions() {
+  if (historyApplicationOptionsAccount === accountRevision) return;
+  const account = accountRevision;
+  const applications = new Set();
+  for (let page = 1; page <= 5; page += 1) {
+    const data = await api.history({ page, page_size: 100, sort: "created_at_desc" });
+    if (account !== accountRevision) return;
+    for (const item of data.items) if (item.application) applications.add(item.application);
+    if (!data.pagination.has_next) break;
+  }
+  historyApplications = [...applications].sort((first, second) => first.localeCompare(second, "es", { sensitivity: "base" }));
+  renderHistoryApplicationOptions(false);
+  historyApplicationOptionsAccount = account;
+}
+
+function chooseHistoryApplication(value) {
+  byId("history-application").value = value;
+  closeHistoryApplicationOptions();
+  byId("history-application").focus();
+}
+
+function closeHistoryApplicationOptions() {
+  byId("history-application-options").hidden = true;
+  byId("history-application").setAttribute("aria-expanded", "false");
+}
+
+function renderHistoryApplicationOptions(open = true) {
+  const input = byId("history-application");
+  const query = input.value.trim().toLocaleLowerCase("es");
+  const options = byId("history-application-options");
+  options.replaceChildren();
+  const values = ["", ...historyApplications.filter((application) => !query || application.toLocaleLowerCase("es").includes(query))];
+  for (const value of values) {
+    const option = element("button", value || "Todas");
+    option.type = "button";
+    option.className = "history-application-option";
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(input.value === value));
+    option.addEventListener("click", () => chooseHistoryApplication(value));
+    options.append(option);
+  }
+  options.hidden = !open;
+  input.setAttribute("aria-expanded", String(open));
+}
+
+const historyFixedOptions = {
+  "history-format": [
+    ["", "Todos"], ["SPRING_BOOT", "Spring Boot"], ["PYTHON_LOGGING", "Python logging"],
+    ["NGINX_ACCESS", "Nginx access"], ["JSON_LINES", "JSON Lines"], ["GENERIC", "Texto generico"],
+  ],
+  "history-status": [
+    ["", "Todos"], ["COMPLETED", "Completado"], ["COMPLETED_WITH_WARNINGS", "Con advertencias"],
+  ],
+  "history-sort": [
+    ["created_at_desc", "Mas recientes"], ["created_at_asc", "Mas antiguos"],
+  ],
+  "history-page-size": [["10", "10"], ["20", "20"], ["50", "50"], ["100", "100"]],
+};
+
+function closeFixedHistoryCombobox(id) {
+  byId(`${id}-options`).hidden = true;
+  byId(`${id}-search`).setAttribute("aria-expanded", "false");
+}
+
+function chooseFixedHistoryOption(id, value) {
+  const item = historyFixedOptions[id].find((option) => option[0] === value);
+  if (!item) return;
+  byId(id).value = value;
+  byId(`${id}-search`).value = item[1];
+  closeFixedHistoryCombobox(id);
+}
+
+function renderFixedHistoryOptions(id, open = true, showAll = false) {
+  const input = byId(`${id}-search`);
+  const query = showAll ? "" : input.value.trim().toLocaleLowerCase("es");
+  const values = historyFixedOptions[id].filter((item) => !query || item[1].toLocaleLowerCase("es").includes(query));
+  const options = byId(`${id}-options`);
+  options.replaceChildren();
+  for (const [value, label] of values) {
+    const option = element("button", label, "history-application-option");
+    option.type = "button";
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(byId(id).value === value));
+    option.addEventListener("click", () => chooseFixedHistoryOption(id, value));
+    options.append(option);
+  }
+  options.hidden = !open;
+  input.setAttribute("aria-expanded", String(open));
+}
+
+function syncFixedHistoryCombobox(id) {
+  const item = historyFixedOptions[id].find((option) => option[0] === byId(id).value);
+  byId(`${id}-search`).value = item ? item[1] : "";
+  closeFixedHistoryCombobox(id);
+}
+
+function commitFixedHistoryCombobox(id) {
+  const input = byId(`${id}-search`);
+  const query = input.value.trim().toLocaleLowerCase("es");
+  const matches = historyFixedOptions[id].filter((item) => item[1].toLocaleLowerCase("es").includes(query));
+  const exact = matches.find((item) => item[1].toLocaleLowerCase("es") === query);
+  if (exact || matches.length === 1) chooseFixedHistoryOption(id, (exact || matches[0])[0]);
+  else syncFixedHistoryCombobox(id);
+}
+
+function initializeFixedHistoryComboboxes() {
+  for (const id of Object.keys(historyFixedOptions)) {
+    const input = byId(`${id}-search`);
+    syncFixedHistoryCombobox(id);
+    input.addEventListener("focus", () => { input.select(); renderFixedHistoryOptions(id, true, true); });
+    input.addEventListener("input", () => renderFixedHistoryOptions(id));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { closeFixedHistoryCombobox(id); return; }
+      if (event.key !== "ArrowDown") return;
+      event.preventDefault();
+      renderFixedHistoryOptions(id);
+      const first = byId(`${id}-options`).querySelector("button");
+      if (first) first.focus();
+    });
+    byId(`${id}-toggle`).addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const options = byId(`${id}-options`);
+      if (options.hidden) renderFixedHistoryOptions(id, true, true);
+      else closeFixedHistoryCombobox(id);
+    });
+  }
 }
 
 function actionButton(iconName, label, action, danger) {
@@ -893,6 +1044,13 @@ async function loadHistory() {
     const data = await api.history(historyParameters());
     if (revision !== historyRevision) return;
     if (data.pagination.total_pages && historyPage > data.pagination.total_pages) { historyPage = data.pagination.total_pages; return loadHistory(); }
+    await loadHistoryApplicationOptions();
+    if (revision !== historyRevision) return;
+    for (const item of data.items) {
+      if (item.application && !historyApplications.includes(item.application)) historyApplications.push(item.application);
+    }
+    historyApplications.sort((first, second) => first.localeCompare(second, "es", { sensitivity: "base" }));
+    renderHistoryApplicationOptions(false);
     for (const item of data.items) {
       const row = element("tr");
       const name = element("td");
@@ -1251,7 +1409,11 @@ async function loadReport() {
       const row = element("tr");
       const level = element("td");
       level.append(element("span", group.severity, `level-badge level-${group.severity.toLowerCase()}`));
-      row.append(level, element("td", group.occurrences, "numeric-cell"), element("td", group.normalized_message), element("td", group.exception_type || "\u2014"));
+      const pattern = element("td", group.normalized_message, "table-text");
+      const exception = element("td", group.exception_type || "\u2014", "table-text");
+      pattern.title = group.normalized_message;
+      exception.title = group.exception_type || "";
+      row.append(level, element("td", group.occurrences, "numeric-cell"), pattern, exception);
       byId("report-rows").append(row);
     }
     byId("report-table").hidden = !data.top_issues.length;
@@ -1429,7 +1591,12 @@ async function deleteSelected() {
   for (const id of ["confirm-delete", "cancel-delete", "close-delete"]) byId(id).disabled = true;
   byId("delete-error").hidden = true;
   try {
-    await api.remove(item.id);
+    try {
+      await api.remove(item.id);
+    } catch (error) {
+      // Si ya no existe (borrado desde otra pestaña), el objetivo del usuario esta cumplido.
+      if (error.code !== "ANALYSIS_NOT_FOUND") throw error;
+    }
     if (accountVersion !== accountRevision) return;
     if (activeAnalysisId === item.id) { clearResults(); byId("intake-section").hidden = false; saveLocked = false; updateUploadButtons(); }
     byId("delete-dialog").close();
@@ -1480,7 +1647,44 @@ for (const tab of document.querySelectorAll("[data-workspace]")) {
     tabs[next].focus();
   });
 }
-byId("history-filters").addEventListener("submit", (event) => { event.preventDefault(); clearError(); historyPage = 1; loadHistory(); });
+byId("history-filters").addEventListener("submit", (event) => {
+  event.preventDefault();
+  clearError();
+  for (const id of Object.keys(historyFixedOptions)) commitFixedHistoryCombobox(id);
+  const from = byId("history-from").value;
+  const to = byId("history-to").value;
+  if (from && to && new Date(from) > new Date(to)) {
+    showError("Rango de fechas no valido", "La fecha \"Desde\" debe ser anterior o igual a \"Hasta\".");
+    return;
+  }
+  historyPage = 1;
+  closeHistoryApplicationOptions();
+  loadHistory();
+});
+byId("history-application").addEventListener("focus", () => renderHistoryApplicationOptions());
+byId("history-application").addEventListener("input", () => renderHistoryApplicationOptions());
+byId("history-application").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") { closeHistoryApplicationOptions(); return; }
+  if (event.key !== "ArrowDown") return;
+  event.preventDefault();
+  renderHistoryApplicationOptions();
+  const firstOption = byId("history-application-options").querySelector("button");
+  if (firstOption) firstOption.focus();
+});
+byId("history-application-toggle").addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  if (byId("history-application-options").hidden) {
+    renderHistoryApplicationOptions();
+  } else {
+    closeHistoryApplicationOptions();
+  }
+});
+document.addEventListener("click", (event) => {
+  if (event.target.closest(".history-combobox")) return;
+  closeHistoryApplicationOptions();
+  for (const id of Object.keys(historyFixedOptions)) closeFixedHistoryCombobox(id);
+});
 byId("reset-history").addEventListener("click", () => { byId("history-filters").reset(); clearError(); historyPage = 1; loadHistory(); });
 byId("refresh-history").addEventListener("click", () => { clearError(); loadHistory(); });
 byId("refresh-dashboard").addEventListener("click", () => { clearError(); loadDashboard(); });
@@ -1541,6 +1745,10 @@ function resetAccountWorkspace() {
   for (const id of ["history-rows", "library-items", "saved-applications", "event-details", "event-message", "group-details", "group-samples", "group-fingerprint", "analysis-id", "result-application", "delete-name", "library-delete-name"]) byId(id).replaceChildren();
   byId("saved-context").replaceChildren(element("option", "Sin seleccionar"));
   byId("saved-context").firstChild.value = "";
+  byId("history-application").value = "";
+  historyApplications = [];
+  historyApplicationOptionsAccount = 0;
+  closeHistoryApplicationOptions();
   byId("history-table").hidden = true;
   byId("history-loading").textContent = "";
 }
@@ -1573,16 +1781,55 @@ async function restoreSession() {
 }
 
 api.onExpired(() => { showSession({ enabled: true, user: null }); byId("auth-status").textContent = "La sesion ha finalizado."; });
-function localizePasswordValidation(input) {
-  input.addEventListener("invalid", () => {
-    if (input.validity.tooShort) input.setCustomValidity("La contraseña debe tener al menos 8 caracteres.");
-    else if (input.validity.valueMissing) input.setCustomValidity("Completa este campo.");
-  });
-  input.addEventListener("input", () => input.setCustomValidity(""));
+const localizedValidationControls = new WeakSet();
+
+function spanishValidationMessage(control) {
+  const requiredMessages = {
+    "auth-username": "Escribe un nombre de usuario.",
+    "auth-password": "Escribe la contraseña.",
+    "auth-confirm": "Repite la contraseña.",
+    "password-current": "Escribe tu contraseña actual.",
+    "password-new": "Escribe la nueva contraseña.",
+    "password-confirm": "Repite la nueva contraseña.",
+    "follow-up-question": "Escribe una pregunta sobre el diagnóstico.",
+    "compare-baseline": "Selecciona un análisis de referencia.",
+    "library-name": "Escribe un nombre.",
+    "library-content": "Añade el contenido del contexto.",
+  };
+  if (control.validity.valueMissing) return requiredMessages[control.id] || "Completa este campo obligatorio.";
+  if (control.validity.patternMismatch) return "El nombre de usuario solo puede contener letras, números, punto, guion y guion bajo.";
+  if (control.validity.tooShort) {
+    if (control.type === "password") return `La contraseña debe tener al menos ${control.minLength} caracteres.`;
+    return `Escribe al menos ${control.minLength} caracteres.`;
+  }
+  if (control.validity.tooLong) return `No superes los ${control.maxLength} caracteres.`;
+  if (control.validity.typeMismatch) return "Introduce un valor con el formato correcto.";
+  if (control.validity.badInput) return "Introduce un valor válido.";
+  return "Revisa este campo antes de continuar.";
 }
-for (const id of ["auth-password", "password-current", "password-new", "password-confirm"]) {
-  localizePasswordValidation(byId(id));
+
+document.addEventListener("invalid", (event) => {
+  const control = event.target;
+  if (!control.validity || control.validity.customError || typeof control.setCustomValidity !== "function") return;
+  control.setCustomValidity(spanishValidationMessage(control));
+  localizedValidationControls.add(control);
+}, true);
+for (const eventName of ["input", "change"]) {
+  document.addEventListener(eventName, (event) => {
+    const control = event.target;
+    if (!localizedValidationControls.has(control)) return;
+    control.setCustomValidity("");
+    localizedValidationControls.delete(control);
+  }, true);
 }
+document.addEventListener("reset", (event) => {
+  if (!event.target.elements) return;
+  for (const control of event.target.elements) {
+    if (!localizedValidationControls.has(control)) continue;
+    control.setCustomValidity("");
+    localizedValidationControls.delete(control);
+  }
+}, true);
 byId("password-new").minLength = 8;
 byId("password-confirm").minLength = 8;
 byId("password-form").addEventListener("reset", () => {
@@ -1598,6 +1845,9 @@ for (const tab of document.querySelectorAll("[data-auth-mode]")) tab.addEventLis
   byId("auth-confirm").required = registering;
   byId("auth-password").minLength = registering ? 8 : 1;
   byId("auth-password").autocomplete = registering ? "new-password" : "current-password";
+  byId("auth-password").placeholder = registering ? "Mínimo 8 caracteres" : "Introduce tu contraseña";
+  byId("auth-card-title").textContent = registering ? "Crea tu cuenta local" : "Accede a tu espacio";
+  byId("auth-card-copy").textContent = registering ? "Solo necesitas un nombre de usuario y una contraseña." : "Continúa con tu cuenta local para consultar tus análisis.";
   byId("auth-password").value = "";
   byId("auth-password").setCustomValidity("");
   byId("auth-confirm").value = "";
@@ -1756,4 +2006,21 @@ byId("library-close").addEventListener("click", () => { if (!libraryPending) byI
 for (const id of ["library-delete-close", "library-delete-cancel"]) byId(id).addEventListener("click", () => { if (!libraryPending) byId("library-delete-dialog").close(); });
 for (const id of ["library-dialog", "library-delete-dialog"]) byId(id).addEventListener("cancel", (event) => { if (libraryPending) event.preventDefault(); });
 byId("library-dialog").addEventListener("close", () => { byId("library-form").reset(); editingLibrary = null; });
+byId("history-filters").addEventListener("reset", () => setTimeout(() => {
+  for (const id of Object.keys(historyFixedOptions)) syncFixedHistoryCombobox(id);
+}, 0));
+initializeFixedHistoryComboboxes();
+for (const container of document.querySelectorAll(".table-container")) {
+  const bar = element("div", "", "table-control-bar");
+  const button = element("button", "Contraer tabla", "table-collapse-button");
+  button.type = "button";
+  button.setAttribute("aria-expanded", "true");
+  button.addEventListener("click", () => {
+    const collapsed = container.classList.toggle("table-collapsed");
+    button.textContent = collapsed ? "Expandir tabla" : "Contraer tabla";
+    button.setAttribute("aria-expanded", String(!collapsed));
+  });
+  bar.append(button);
+  container.prepend(bar);
+}
 restoreSession();

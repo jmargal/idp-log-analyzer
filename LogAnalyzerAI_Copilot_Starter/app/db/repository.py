@@ -454,7 +454,10 @@ class SQLitePersistenceGateway:
         filters: list[ColumnElement[bool]] = list(self._owned())
         if query.application is not None:
             filters.append(
-                func.unicode_casefold(Analysis.application_name) == query.application.casefold()
+                func.instr(
+                    func.unicode_casefold(Analysis.application_name), query.application.casefold()
+                )
+                > 0
             )
         if query.detected_format is not None:
             filters.append(Analysis.detected_format == query.detected_format.value)

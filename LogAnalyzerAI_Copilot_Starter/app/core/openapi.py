@@ -155,7 +155,7 @@ repetir la escritura.
         "description": """
 Lista los análisis visibles para la sesión actual. Todos los filtros se combinan con AND.
 
-- `application` exige coincidencia exacta.
+- `application` busca coincidencias parciales sin distinguir mayúsculas.
 - `created_from` y `created_to` son fechas ISO 8601 con zona horaria, por ejemplo
   `2026-12-01T00:00:00+01:00`.
 - `sort=created_at_desc` muestra primero los análisis recientes.
@@ -479,7 +479,7 @@ PARAMETER_DESCRIPTIONS = {
     "resource_id": "UUID del recurso privado al que pertenece la operación.",
     "page": "Página solicitada, empezando en 1.",
     "page_size": "Número máximo de elementos por página; entre 1 y 100.",
-    "application": "Nombre exacto de la aplicación guardada en el snapshot.",
+    "application": "Texto contenido en el nombre de la aplicación guardada, sin distinguir mayúsculas.",
     "format": "Formato efectivo detectado que debe coincidir exactamente.",
     "status": "Estado final del procesamiento a filtrar.",
     "created_from": "Límite inferior ISO 8601 con zona horaria, inclusivo.",

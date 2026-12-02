@@ -13,10 +13,26 @@ function createFrontendServer(apiBaseUrl = "http://127.0.0.1:8000") {
   ) {
     throw new Error("API_BASE_URL debe ser HTTP(S), sin credenciales, consulta ni fragmento.");
   }
-  const configuration = JSON.stringify({ apiBaseUrl: apiUrl.href.replace(/\/+$/, "") });
+  function apiUrlFor(request) {
+    const pageHost = (() => {
+      try { return new URL(`http://${request.headers.host || ""}`).hostname; }
+      catch (error) { return ""; }
+    })();
+    const configuredHost = apiUrl.hostname;
+    const resolved = new URL(apiUrl);
+    if (
+      (configuredHost === "127.0.0.1" && pageHost === "localhost") ||
+      (configuredHost === "localhost" && pageHost === "127.0.0.1")
+    ) resolved.hostname = pageHost;
+    return resolved.href.replace(/\/+$/, "");
+  }
+  const alternateApiUrl = new URL(apiUrl);
+  if (apiUrl.hostname === "127.0.0.1") alternateApiUrl.hostname = "localhost";
+  else if (apiUrl.hostname === "localhost") alternateApiUrl.hostname = "127.0.0.1";
+  const allowedConnections = [...new Set([apiUrl.origin, alternateApiUrl.origin])];
   const policy = [
     "default-src 'self'", "script-src 'self'", "style-src 'self'",
-    "img-src 'self' data:", `connect-src 'self' ${apiUrl.origin}`,
+    "img-src 'self' data:", `connect-src 'self' ${allowedConnections.join(" ")}`,
     "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
   ].join("; ");
 
@@ -30,6 +46,7 @@ function createFrontendServer(apiBaseUrl = "http://127.0.0.1:8000") {
       return;
     }
     if (new URL(request.url, "http://127.0.0.1").pathname === "/config.js") {
+      const configuration = JSON.stringify({ apiBaseUrl: apiUrlFor(request) });
       response.setHeader("Content-Type", "application/javascript; charset=utf-8");
       response.end(request.method === "HEAD" ? undefined :
         `globalThis.LOGANALYZER_CONFIG = Object.freeze(${configuration});\n`);

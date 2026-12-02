@@ -257,7 +257,7 @@ def test_revalidation_rejects_bypassed_c4_before_writing(gateway: SQLitePersiste
     assert gateway.list_analyses(AnalysisQuery()).total == 0
 
 
-def test_history_filters_are_exact_unicode_safe_and_inclusive(
+def test_history_filters_are_partial_unicode_safe_and_inclusive(
     gateway: SQLitePersistenceGateway,
 ) -> None:
     instant = datetime(2026, 11, 9, 12, tzinfo=UTC)
@@ -282,6 +282,8 @@ def test_history_filters_are_exact_unicode_safe_and_inclusive(
         )
     )
     assert [item.id for item in filtered.items] == [item.metadata.id for item in snapshots[:2]]
+    partial = gateway.list_analyses(AnalysisQuery(application="ñ-extra"))
+    assert [item.id for item in partial.items] == [snapshots[2].metadata.id]
     assert gateway.list_analyses(AnalysisQuery(application="%' OR 1=1 --")).total == 0
     assert (
         gateway.list_analyses(AnalysisQuery(detected_format=DetectedFormat.NGINX_ACCESS)).total == 0

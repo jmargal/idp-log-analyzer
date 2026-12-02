@@ -7,12 +7,12 @@
   <title>LogAnalyzer AI</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <script src="/theme.js?v=demo-1"></script>
-  <link rel="stylesheet" href="/app.css?v=stored-1">
+  <link rel="stylesheet" href="/app.css?v=collapsible-tables-1">
   <script src="/lucide.min.js" defer></script>
   <script src="/config.js" defer></script>
   <script src="/api.js?v=stored-1" defer></script>
   <script src="/charts.js?v=demo-1" defer></script>
-  <script src="/app.js?v=stored-1" defer></script>
+  <script src="/app.js?v=collapsible-tables-1" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -22,7 +22,37 @@
     <button id="theme-toggle" class="icon-button theme-toggle" type="button" title="Cambiar a modo oscuro" aria-label="Cambiar a modo oscuro" aria-pressed="false"><i data-lucide="moon" class="theme-icon-dark"></i><i data-lucide="sun" class="theme-icon-light"></i></button>
     <a id="api-docs" class="icon-button" href="http://127.0.0.1:8000/docs" title="Documentacion de la API" aria-label="Documentacion de la API"><i data-lucide="book-open"></i></a>
   </header>
-  <section id="auth-panel" class="auth-panel" aria-labelledby="auth-title"><p class="eyebrow">CUENTA LOCAL</p><h1 id="auth-title">LogAnalyzer AI</h1><p id="auth-status" class="inline-status" role="status">Comprobando sesion...</p><div id="auth-modes" class="result-tabs" role="tablist" aria-label="Acceso" hidden><button type="button" role="tab" data-auth-mode="login" aria-selected="true">Acceder</button><button type="button" role="tab" data-auth-mode="register" aria-selected="false">Crear cuenta</button></div><form id="auth-form" class="account-form" hidden><label>Usuario<input id="auth-username" autocomplete="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,63}" required></label><label>Contraseña<input id="auth-password" type="password" autocomplete="current-password" maxlength="128" required></label><label id="auth-confirm-label" hidden>Repetir contraseña<input id="auth-confirm" type="password" autocomplete="new-password" maxlength="128"></label><p id="auth-error" class="delete-error" role="alert" hidden></p><button id="auth-submit" class="button primary" type="submit"><i data-lucide="log-in"></i><span>Acceder</span></button></form><button id="auth-retry" class="button secondary" type="button" hidden><i data-lucide="refresh-cw"></i><span>Reintentar</span></button></section>
+  <section id="auth-panel" class="auth-panel" aria-labelledby="auth-title">
+    <div class="auth-intro">
+      <p class="eyebrow">CUENTA LOCAL Y PRIVADA</p>
+      <h1 id="auth-title">Convierte tus logs en respuestas claras</h1>
+      <p class="auth-lead">Analiza incidencias, identifica tendencias y guarda un historial comparable sin perder de vista la evidencia.</p>
+      <ul class="auth-benefits">
+        <li><span><i data-lucide="layers"></i></span><div><strong>Ruido convertido en grupos</strong><small>Agrupa errores repetidos y conserva ejemplos depurados.</small></div></li>
+        <li><span><i data-lucide="chart-no-axes-combined"></i></span><div><strong>Evolución fácil de entender</strong><small>Compara ejecuciones, formatos y niveles de gravedad.</small></div></li>
+        <li><span><i data-lucide="shield-check"></i></span><div><strong>Control sobre tus datos</strong><small>La IA solo se utiliza cuando tú la solicitas expresamente.</small></div></li>
+      </ul>
+    </div>
+    <div class="auth-card">
+      <div class="auth-card-heading">
+        <span class="auth-card-icon" aria-hidden="true"><i data-lucide="log-in"></i></span>
+        <div><h2 id="auth-card-title">Accede a tu espacio</h2><p id="auth-card-copy">Continúa con tu cuenta local para consultar tus análisis.</p></div>
+      </div>
+      <p id="auth-status" class="inline-status" role="status">Comprobando sesion...</p>
+      <div id="auth-modes" class="result-tabs" role="tablist" aria-label="Acceso" hidden>
+        <button type="button" role="tab" data-auth-mode="login" aria-selected="true">Acceder</button>
+        <button type="button" role="tab" data-auth-mode="register" aria-selected="false">Crear cuenta</button>
+      </div>
+      <form id="auth-form" class="account-form" hidden>
+        <label>Usuario<input id="auth-username" autocomplete="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,63}" placeholder="tu.nombre" required></label>
+        <label>Contraseña<input id="auth-password" type="password" autocomplete="current-password" maxlength="128" placeholder="Introduce tu contraseña" required></label>
+        <label id="auth-confirm-label" hidden>Repetir contraseña<input id="auth-confirm" type="password" autocomplete="new-password" maxlength="128" placeholder="Repite la contraseña"></label>
+        <p id="auth-error" class="delete-error" role="alert" hidden></p>
+        <button id="auth-submit" class="button primary" type="submit"><i data-lucide="log-in"></i><span>Acceder</span></button>
+      </form>
+      <button id="auth-retry" class="button secondary" type="button" hidden><i data-lucide="refresh-cw"></i><span>Reintentar conexión</span></button>
+    </div>
+  </section>
   <main id="authenticated-workspace" hidden>
     <div class="page-heading"><div><p class="eyebrow">ESPACIO DE TRABAJO</p><h1>Analisis de logs</h1></div><div class="session-state"><i data-lucide="hard-drive"></i><span id="storage-state">Sin guardar</span><span class="state-divider"></span><span id="diagnosis-state">IA no solicitada</span></div></div>
     <div class="workspace-navigation"><div class="result-tabs" role="tablist" aria-label="Espacio de trabajo"><button id="dashboard-tab" role="tab" type="button" aria-controls="dashboard-panel" aria-selected="false" tabindex="-1" data-workspace="dashboard"><i data-lucide="layout-dashboard"></i><span>Panel</span></button><button id="workspace-tab" role="tab" type="button" aria-controls="workspace-panel" aria-selected="true" data-workspace="analysis"><i data-lucide="file-search"></i><span>Analisis</span></button><button id="history-tab" role="tab" type="button" aria-controls="history-panel" aria-selected="false" tabindex="-1" data-workspace="history"><i data-lucide="history"></i><span>Historial</span></button><button id="library-tab" role="tab" type="button" aria-controls="library-panel" aria-selected="false" tabindex="-1" data-workspace="library" hidden><i data-lucide="notebook-tabs"></i><span>Biblioteca</span></button></div><button id="new-analysis" class="button secondary" type="button"><i data-lucide="plus"></i><span>Nuevo analisis</span></button></div>
@@ -108,12 +138,12 @@
     <section id="history-panel" role="tabpanel" aria-labelledby="history-tab" hidden aria-busy="false">
       <div class="subsection-heading"><h2>Analisis guardados</h2><button id="refresh-history" class="icon-button" type="button" title="Actualizar historial" aria-label="Actualizar historial"><i data-lucide="refresh-cw"></i></button></div>
       <form id="history-filters" class="history-filters">
-        <label>Aplicacion<input id="history-application" type="search" maxlength="120" placeholder="Nombre exacto" autocomplete="off"></label>
-        <label>Formato<select id="history-format"><option value="">Todos</option><option value="SPRING_BOOT">Spring Boot</option><option value="PYTHON_LOGGING">Python logging</option><option value="NGINX_ACCESS">Nginx access</option><option value="JSON_LINES">JSON Lines</option><option value="GENERIC">Texto generico</option></select></label>
-        <label>Estado<select id="history-status"><option value="">Todos</option><option value="COMPLETED">Completado</option><option value="COMPLETED_WITH_WARNINGS">Con advertencias</option></select></label>
+        <label for="history-application">Aplicacion<span class="history-combobox"><input id="history-application" type="text" maxlength="120" placeholder="Todas" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="history-application-options"><button id="history-application-toggle" type="button" title="Mostrar aplicaciones" aria-label="Mostrar aplicaciones"><i data-lucide="chevron-down"></i></button><span id="history-application-options" class="history-application-options" role="listbox" hidden></span></span></label>
+        <label>Formato<span class="history-combobox history-fixed-combobox" data-value-id="history-format"><input id="history-format" type="hidden" value=""><input id="history-format-search" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="history-format-options"><button id="history-format-toggle" type="button" title="Mostrar formatos" aria-label="Mostrar formatos"><i data-lucide="chevron-down"></i></button><span id="history-format-options" class="history-application-options" role="listbox" hidden></span></span></label>
+        <label>Estado<span class="history-combobox history-fixed-combobox" data-value-id="history-status"><input id="history-status" type="hidden" value=""><input id="history-status-search" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="history-status-options"><button id="history-status-toggle" type="button" title="Mostrar estados" aria-label="Mostrar estados"><i data-lucide="chevron-down"></i></button><span id="history-status-options" class="history-application-options" role="listbox" hidden></span></span></label>
         <label>Desde<input id="history-from" type="datetime-local" step="1"></label><label>Hasta<input id="history-to" type="datetime-local" step="1"></label>
-        <label>Orden<select id="history-sort"><option value="created_at_desc">Mas recientes</option><option value="created_at_asc">Mas antiguos</option></select></label>
-        <label>Por pagina<select id="history-page-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
+        <label>Orden<span class="history-combobox history-fixed-combobox" data-value-id="history-sort"><input id="history-sort" type="hidden" value="created_at_desc"><input id="history-sort-search" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="history-sort-options"><button id="history-sort-toggle" type="button" title="Mostrar ordenes" aria-label="Mostrar ordenes"><i data-lucide="chevron-down"></i></button><span id="history-sort-options" class="history-application-options" role="listbox" hidden></span></span></label>
+        <label>Por pagina<span class="history-combobox history-fixed-combobox" data-value-id="history-page-size"><input id="history-page-size" type="hidden" value="20"><input id="history-page-size-search" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="history-page-size-options"><button id="history-page-size-toggle" type="button" title="Mostrar tamaños de pagina" aria-label="Mostrar tamaños de pagina"><i data-lucide="chevron-down"></i></button><span id="history-page-size-options" class="history-application-options" role="listbox" hidden></span></span></label>
         <div class="filter-actions"><button class="button secondary" type="submit"><i data-lucide="filter"></i><span>Filtrar</span></button><button id="reset-history" class="icon-button" type="button" title="Restablecer filtros" aria-label="Restablecer filtros"><i data-lucide="filter-x"></i></button></div>
       </form>
       <p id="history-loading" class="inline-status" role="status" aria-live="polite"></p><div id="history-empty" class="no-matches" hidden>Sin analisis guardados</div>

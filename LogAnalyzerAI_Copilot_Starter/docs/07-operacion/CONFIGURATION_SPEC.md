@@ -8,7 +8,7 @@
 | `APP_HOST` | `127.0.0.1` | No | No exponer servicio |
 | `APP_PORT` | `8000` | No | Puerto local |
 | `ALLOWED_HOSTS` | `["127.0.0.1","localhost","::1"]` | No | Array JSON de nombres/IP explicitos aceptados en Host, sin esquema, puerto o comodines; ADR-038 |
-| `FRONTEND_ORIGINS` | `["http://127.0.0.1:5173"]` | No | Array JSON de orígenes HTTP(S) explícitos autorizados por CORS y por la subida de preview |
+| `FRONTEND_ORIGINS` | `["http://127.0.0.1:5173", "http://localhost:5173"]` | No | Array JSON de orígenes HTTP(S) explícitos autorizados por CORS y por la subida de preview |
 | `DATABASE_URL` | `sqlite:///./data/loganalyzer.db` | No | SQLite |
 | `AUTH_ENABLED` | `false` | No | Activar cuentas ADR-027; exige esquema `0002_accounts`. `false` conserva acceso legacy a todo el historial, sin privacidad |
 | `AUTH_COOKIE_SECURE` | `false` | No | Solo `false` en HTTP loopback; `true` exige HTTPS |
@@ -63,7 +63,7 @@ APP_ENV=local
 APP_HOST=127.0.0.1
 APP_PORT=8000
 ALLOWED_HOSTS=["127.0.0.1","localhost","::1"]
-FRONTEND_ORIGINS=["http://127.0.0.1:5173"]
+FRONTEND_ORIGINS=["http://127.0.0.1:5173", "http://localhost:5173"]
 DATABASE_URL=sqlite:///./data/loganalyzer.db
 AUTH_ENABLED=false
 AUTH_COOKIE_SECURE=false

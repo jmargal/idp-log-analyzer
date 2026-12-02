@@ -181,7 +181,7 @@ Establecer en el entorno de la API o en su `.env` privado:
 AUTH_ENABLED=true
 AUTH_COOKIE_SECURE=false
 AUTH_SESSION_HOURS=8
-FRONTEND_ORIGINS=["http://127.0.0.1:5173"]
+FRONTEND_ORIGINS=["http://127.0.0.1:5173", "http://localhost:5173"]
 ```
 
 Reiniciar la API desde la raiz del backend y refrescar el frontal. Usar `127.0.0.1` en ambos: no mezclar con `localhost` (SameSite). Registrar la cuenta inicial en el navegador; nunca enviar su contraseña al asistente. Los analisis sin propietario quedan ocultos y **no se reclaman al registrarse**.

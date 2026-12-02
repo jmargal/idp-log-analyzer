@@ -134,7 +134,7 @@ Verificados en navegador dos usuarios, registro/login/logout, recarga de sesion,
 
 ## Analisis Guardados (UI04)
 
-- Historial con aplicación exacta, formato, estado, fechas inclusivas, orden y tamaño de página de 10/20/50/100. Las fechas introducidas en hora local se envían como ISO con zona.
+- Historial con búsqueda parcial de aplicación, sugerencias de nombres conocidos, formato, estado, fechas inclusivas, orden y tamaño de página de 10/20/50/100. La búsqueda de aplicación no distingue mayúsculas. Las fechas introducidas en hora local se envían como ISO con zona.
 - Detalle, estadísticas, advertencias, huella y muestras saneadas. Incidencias con excepción exacta, nivel, orden por frecuencia/primera/última aparición y páginas de 10/25/50/100, consultadas en el servidor.
 - Informe persistido de hasta 50 grupos, estado del diagnóstico y exportación JSON. No se genera IA al abrirlo.
 - Borrado individual con confirmación; un `409` mantiene el diálogo y muestra su referencia. No se modifican otros análisis.

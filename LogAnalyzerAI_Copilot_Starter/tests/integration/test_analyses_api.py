@@ -1486,7 +1486,9 @@ def test_history_and_issue_pagination_filters_and_large_empty_pages(api_client: 
         params={"created_from": created[0]["created_at"], "created_to": created[0]["created_at"]},
     ).json()
     assert exact["pagination"]["total"] == 1 and exact["items"][0]["id"] == created[0]["id"]
-    assert api_client.get(BASE, params={"application": "Pedi"}).json()["items"] == []
+    partial = api_client.get(BASE, params={"application": "Pedi"})
+    assert partial.status_code == 200
+    assert partial.json()["pagination"]["total"] == 2
     for url in (BASE, f"{BASE}/{created[0]['id']}/issues"):
         for number in (10, 10**40):
             response = api_client.get(url, params={"page": str(number)})

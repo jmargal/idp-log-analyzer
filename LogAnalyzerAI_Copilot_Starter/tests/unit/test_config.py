@@ -15,6 +15,10 @@ from app.core.logging import configure_logging
 
 def test_defaults_are_safe(settings: Settings) -> None:
     assert settings.app_host == "127.0.0.1"
+    assert Settings(_env_file=None).frontend_origins == (
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    )
     assert settings.log_max_bytes == CONTRACT_LOG_MAX_BYTES == 2_097_152
     assert settings.context_max_bytes == CONTRACT_CONTEXT_MAX_BYTES == 20_480
     assert settings.ai_provider == "disabled"

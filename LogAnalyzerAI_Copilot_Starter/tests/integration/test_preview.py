@@ -315,7 +315,7 @@ def test_preview_never_creates_a_database(
 
 
 def test_preview_accepts_the_authorized_frontend_origin(client: TestClient) -> None:
-    origin = "http://127.0.0.1:5173"
+    origin = "http://localhost:5173"
     response = client.post(
         "/preview/logs",
         headers={"Origin": origin},

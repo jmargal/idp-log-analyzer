@@ -6,10 +6,11 @@ const vm = require("vm");
 const { URLSearchParams } = require("url");
 const { createFrontendServer } = require("../server");
 
-function request(server, resource, method = "GET") {
+function request(server, resource, method = "GET", host = "127.0.0.1") {
   return new Promise((resolve, reject) => {
     const call = http.request({
       hostname: "127.0.0.1", port: server.address().port, path: resource, method,
+      headers: { Host: `${host}:${server.address().port}` },
     }, (response) => {
       let body = "";
       response.setEncoding("utf8");
@@ -38,17 +39,24 @@ async function main() {
     assert.ok(index.body.includes("LogAnalyzer AI"));
     assert.ok(index.body.includes('src="/config.js"'));
     assert.ok(index.body.includes('src="/api.js?v=stored-1"'));
-    assert.equal((index.body.match(/<option value="GENERIC">Texto generico<\/option>/g) || []).length, 2);
+    assert.equal((index.body.match(/<option value="GENERIC">Texto generico<\/option>/g) || []).length, 1);
     for (const control of ["application", "context-file", "tab-groups", "tab-statistics", "tab-context", "group-dialog", "timeline-rows", "context-markdown"]) {
       assert.ok(index.body.includes(`id="${control}"`), control);
     }
     for (const control of ["history-panel", "history-filters", "history-rows", "preview-button", "tab-report", "delete-dialog", "stored-actions"]) {
       assert.ok(index.body.includes(`id="${control}"`), control);
     }
+    assert.equal((index.body.match(/role="combobox"/g) || []).length, 5);
+    assert.ok(index.body.includes('id="history-application-options"'));
+    assert.ok(index.body.includes('id="history-application-toggle"'));
+    assert.ok(!index.body.includes('list="history-applications"'));
+    assert.ok(!index.body.includes('id="history-applications"'));
     for (const control of ["diagnose-analysis", "regenerate-diagnosis", "diagnosis-dialog", "confirm-diagnosis", "diagnosis-feedback", "report-diagnosis-meta", "follow-up-section", "follow-up-form", "follow-up-messages", "follow-up-question"]) {
       assert.ok(index.body.includes(`id="${control}"`), control);
     }
     assert.ok(index.body.includes('id="report-export-format"'));
+    assert.ok(index.body.includes('src="/app.js?v=collapsible-tables-1"'));
+    assert.ok(index.body.includes('href="/app.css?v=collapsible-tables-1"'));
     assert.ok(index.body.includes('id="export-report"'));
     assert.ok(index.body.includes('<option value="html">HTML</option>'));
     assert.ok(index.body.includes('<option value="pdf">PDF</option>'));
@@ -65,6 +73,10 @@ async function main() {
     assert.ok(config.headers["content-type"].startsWith("application/javascript"));
     assert.equal(sandbox.LOGANALYZER_CONFIG.apiBaseUrl, "http://127.0.0.1:8123/service");
     assert.ok(Object.isFrozen(sandbox.LOGANALYZER_CONFIG));
+    const localhostConfig = await request(server, "/config.js", "GET", "localhost");
+    const localhostSandbox = {};
+    vm.runInNewContext(localhostConfig.body, localhostSandbox);
+    assert.equal(localhostSandbox.LOGANALYZER_CONFIG.apiBaseUrl, "http://localhost:8123/service");
 
     for (const asset of ["app.js", "api.js", "app.css", "lucide.min.js", "lucide.LICENSE", "favicon.svg"]) {
       const result = await request(server, `/${asset}`);
@@ -74,13 +86,19 @@ async function main() {
         new vm.Script(result.body);
         assert.ok(result.body.includes('byId("auth-password").minLength = registering ? 8 : 1'));
         assert.ok(result.body.includes('byId("password-new").minLength = 8'));
-        assert.ok(result.body.includes("La contraseña debe tener al menos 8 caracteres."));
+        assert.ok(result.body.includes("La contraseña debe tener al menos ${control.minLength} caracteres."));
+        assert.ok(result.body.includes("Escribe una pregunta sobre el diagnóstico."));
+        assert.ok(result.body.includes("Completa este campo obligatorio."));
       }
     }
     const apiScript = await request(server, "/api.js");
     const chartsScript = await request(server, "/charts.js");
     assert.equal(chartsScript.status, 200);
     assert.ok(index.body.includes('src="/charts.js?v=demo-1"'));
+    assert.ok(index.body.includes('href="/app.css?v=collapsible-tables-1"'));
+    assert.ok(index.body.includes('class="auth-intro"'));
+    assert.ok(index.body.includes('class="auth-benefits"'));
+    assert.ok(index.body.includes('placeholder="tu.nombre"'));
     for (const control of ["dashboard-tab", "dashboard-panel", "dashboard-kpis", "dashboard-trend", "dashboard-skeleton", "severity-donut", "timeline-chart", "heatmap-chart", "http-chart", "compare-trend", "compare-chart", "theme-toggle", "toast-region"]) {
       assert.ok(index.body.includes(`id="${control}"`), control);
     }
@@ -100,6 +118,10 @@ async function main() {
     const blockedStorage = { dataset: {} };
     vm.runInNewContext(themeScript.body, { document: { documentElement: blockedStorage }, localStorage: { getItem: () => { throw new Error("bloqueado"); } } });
     assert.equal(blockedStorage.dataset.theme, "light");
+    const styles = await request(server, "/app.css");
+    assert.equal(styles.status, 200);
+    assert.ok(styles.body.includes(".auth-panel { width:100%;"));
+    assert.ok(styles.body.includes(".table-container.table-collapsed"));
     const chartsSandbox = {};
     vm.runInNewContext(chartsScript.body, chartsSandbox);
     const chartsApi = chartsSandbox.LogAnalyzerCharts;

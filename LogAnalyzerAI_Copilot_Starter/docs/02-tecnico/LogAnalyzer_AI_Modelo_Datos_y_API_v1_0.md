@@ -966,7 +966,7 @@ En el cuerpo de creación se devuelve un resumen de estadísticas; el detalle co
 |---|---|---|---|
 | `page` | int | No | 1, ≥1 |
 | `page_size` | int | No | 20, de 1 a 100 |
-| `application` | string | No | Coincidencia exacta sin distinguir mayúsculas; 1–120 |
+| `application` | string | No | Coincidencia parcial sin distinguir mayúsculas; 1–120 |
 | `format` | enum | No | Un formato detectado, nunca `AUTO` |
 | `status` | enum | No | `COMPLETED` / `COMPLETED_WITH_WARNINGS` |
 | `created_from` | datetime | No | ISO con zona, inclusivo |

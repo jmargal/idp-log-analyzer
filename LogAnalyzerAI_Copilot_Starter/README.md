@@ -262,7 +262,7 @@ T16 verificado con **101 pruebas nuevas**: comparación con el SQL de referencia
 
 - `save(snapshot)` inserta el agregado C4 completo en una transacción; no sobrescribe análisis ni crea diagnósticos. Un conflicto o fallo tardío revierte todas las ramas.
 - `get(id)` reconstruye y revalida C4, incluidos contexto, avisos, HTTP y timeline; devuelve `None` si no existe. Grupos/avisos por ID y muestras por `sample_order`.
-- `list_analyses(AnalysisQuery(...))` y `list_groups(id, GroupQuery(...))` ofrecen filtros parametrizados, órdenes permitidos y páginas de 1–100 elementos. Aplicación y excepción completa usan coincidencia exacta Unicode sin distinguir mayúsculas; desempate por ID y fechas nulas al final. El historial incluye el estado de diagnóstico existente, no su resultado ni el Markdown.
+- `list_analyses(AnalysisQuery(...))` y `list_groups(id, GroupQuery(...))` ofrecen filtros parametrizados, órdenes permitidos y páginas de 1–100 elementos. La aplicación admite coincidencias parciales Unicode sin distinguir mayúsculas; la excepción completa conserva coincidencia exacta. Se mantiene el desempate por ID y las fechas nulas al final. El historial incluye el estado de diagnóstico existente, no su resultado ni el Markdown.
 - `delete(id)` realiza borrado físico en cascada, aislado de otros análisis; devuelve `False` si no existe. Lecturas por lotes sin N+1 y conexiones/transacciones propias por operación.
 - Errores propios de almacenamiento, conflicto o datos inválidos, sin SQL ni valores sensibles. UUID/JSON/fechas se convierten explícitamente: se conserva UTC o ausencia de zona; los TEXT de fecha usan precisión fija de microsegundos.
 
