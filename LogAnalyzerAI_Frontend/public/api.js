@@ -59,6 +59,23 @@ globalThis.createLogAnalyzerAPI = function createLogAnalyzerAPI(baseUrl, fetcher
   }
 
   const resource = (id) => `${analyses}/${encodeURIComponent(id)}`;
+  async function download(path) {
+    const response = await fetcher(base + path, {
+      credentials: session.enabled ? "include" : "omit",
+      cache: "no-store",
+      headers: { Accept: "*/*" },
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      const detail = payload && payload.error || {};
+      if (detail.code === "AUTH_REQUIRED") { session = { enabled: true, user: null, csrf_token: null }; onExpired(); }
+      throw failure(detail.code || "REQUEST_FAILED", detail.message || "No se pudo descargar el informe.", detail.request_id);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    return { blob, filename: match ? match[1] : "informe" };
+  }
   return Object.freeze({
     session: async () => remember(await request("/api/v1/auth/session")),
     login: async (body) => remember(await request("/api/v1/auth/login", json("POST", body))),
@@ -76,6 +93,8 @@ globalThis.createLogAnalyzerAPI = function createLogAnalyzerAPI(baseUrl, fetcher
     detail: (id) => request(resource(id)),
     issues: (id, parameters) => request(resource(id) + "/issues" + query(parameters)),
     report: (id) => request(resource(id) + "/report"),
+    exportReport: (id, format) => download(resource(id) + "/report/export" + query({ format })),
+    compare: (id, baselineId) => request(resource(id) + "/compare" + query({ baseline_id: baselineId })),
     diagnose: (id, force = false) => request(resource(id) + "/diagnose" + query({ force }), { method: "POST" }, 300000),
     followUp: (id, body) => request(resource(id) + "/follow-up", json("POST", body), 300000),
     remove: (id) => request(resource(id), { method: "DELETE" }),

@@ -38,7 +38,7 @@
 | UI05-R1 | Correccion ADR-035 | Inicio del frontal sin bloqueo CORS con cuentas desactivadas | UI05, ACC01 | Integrador | DONE (3 casos nuevos;78 cuentas/preview pasan; Ruff/formato/mypy limpios; navegador y sesion reales verificados) |
 | UI06 | Integracion ADR-036 | Solicitar y regenerar diagnostico IA desde el frontal | T28, AI02, UI05-R1 | Integrador | DONE (cliente/recursos Node y sintaxis pasan; navegador simulado cache/force/fallos/navegacion, medidas320/390/1280 y capturas; sin llamada real) |
 | UI06-R1 | Correccion de espera | Evitar corte del frontal a120s con backend a250s | UI06 | Integrador | DONE (espera del cliente300s; suite Node pasa; sin retries ni cambio de contratos) |
-| ACC02 | Activacion local | Backup verificado, migracion personal, cuenta inicial y asignacion explicita del historial | ACC01, UI05 | Propietario + integrador | BLOCKED (FMT01 autoriza y completa solo backup/migracion de esquema; faltan activacion de cuentas, registro inicial y asignacion de historial; no pedir contraseñas al asistente) |
+| ACC02 | Activacion local | Backup verificado, migracion personal, cuenta inicial y asignacion explicita del historial | ACC01, UI05 | Propietario + integrador | DONE (2026-11-18: copia SQLite verificada; AUTH_ENABLED=true y cuenta admin ya existentes;15 análisis sin propietario asignados explícitamente a admin;17/17 con propietario) |
 | T24 | M4 | Congelar AIProvider + DiagnosisDTO/estados | T23 | Orquestador | DONE (ADR-028; 54 casos C5, regresion1394 sin fallos; Ruff/formato/mypy93 limpios) |
 | T25 | M4 | Sanitizar resumen de evidencia, prompt y fake IA | T24 | IA | DONE (ADR-029; 29 casos T25, regresion1423 sin fallos; Ruff/formato/mypy97 limpios) |
 | T26 | M4 | Adaptador de proveedor real, timeout y salida tipada | T25 | IA | DONE (ADR-030; 82 casos adaptador y 12 nuevos de configuracion; regresion1517 sin fallos; Ruff/formato/mypy100 limpios) |
@@ -46,7 +46,7 @@
 | T28 | M4 | POST diagnose + tests falsos/verdaderos | T25–T27 | Integrador | DONE (ADR-032;123 casos HTTP/cuentas,38 nuevos; regresion1596 sin fallos; Ruff/formato/mypy102 limpios) |
 | AI01 | Ampliacion ADR-033 | Google Gemini API como proveedor C5 adicional | T28 | IA/Integrador | DONE (76 casos Gemini,87 nuevos en total;192 focales y regresion1683 sin fallos; Ruff/formato/mypy105 limpios) |
 | AI02 | Ampliacion ADR-034 | Retirar OpenAI, configurar Gemini y arrancar backend local | AI01 | IA/Integrador | DONE (228 focales y regresion1592 sin fallos; Ruff/formato/mypy103 limpios; backend8000 docs/OpenAPI200; clave nueva y prueba real pendientes del propietario) |
-| AI03 | Incidencia remota | Verificar generacion real de Gemini e investigar HTTP503 | AI02, UI06-R1 | Propietario + integrador | BLOCKED (revisado por peticion expresa: gemini-3.8-flash devuelve503/UNAVAILABLE por alta demanda; alternativa2.5-flash autorizada devuelve404/NOT_FOUND; modelo conservado, sin reintentos automaticos) |
+| AI03 | Incidencia remota | Verificar generacion real de Gemini e investigar HTTP503 | AI02, UI06-R1 | Propietario + integrador | BLOCKED (revalidado2026-11-18: gemini-3.8-flash vuelve503/AI_PROVIDER_UNAVAILABLE en3,668s; respaldo OpenAI desactivado expresamente en el proceso temporal; modelo conservado) |
 | AI04 | Ampliacion ADR-039 | OpenAI opcional como respaldo ante indisponibilidad o timeout de fase Gemini | AI02, T28 | IA/Integrador | DONE (fallback disabled por defecto; timeout por fase 45%+45%; 1730 tests sin fallos; Ruff/formato107/mypy103 limpios; sin claves ni llamadas reales) |
 | AI05 | Correccion ADR-040 | Allowlist explicita de grupos en prompt para reforzar referencias C5 | T25, AI04 | IA/Integrador | DONE (prompt1.1; C5 intacto; 1730 tests sin fallos; sin llamada real) |
 | AI06 | Observabilidad segura | Logs correlacionados de llamadas Gemini/OpenAI y resultados | AI04, T28 | Integrador/seguridad | DONE (call_id/provider/modelo/estado/etapa/duracion; sin payloads; suite1731 sin fallos; Ruff/formato108/mypy104 limpios) |
@@ -56,9 +56,199 @@
 | T31 | M5 | Auditoría seguridad y privacidad read-only | T30 | Auditor | DONE (4 hallazgos originales; correccion posterior SEC01, sin aprobar gate final) |
 | SEC01 | Correccion ADR-038 | Remediar T31-S01..S04 y anadir regresiones | T31 | Integrador/seguridad | DONE (1704 pruebas sin fallos; Ruff/formato105/mypy101 correctos; sin Gemini o base privada; reinicio backend pendiente) |
 | FUP01 | Ampliacion ADR-041 | Preguntas efimeras sobre informe IA, protegidas por propietario | T28, UI06, AI04 | Integrador | DONE (251 pruebas offline y 15 focales posteriores sin fallos; Ruff/formato y mypy68 limpios; Node y navegador con respuestas simuladas; proveedor real no probado) |
-| T32 | M5 | Auditar API OpenAPI y SQL vs referencia | T30 | Auditor | TODO |
-| T33 | M5 | Instalación local, ejemplos curl y README final | T30 | Documentación | TODO |
-| T34 | M5 | Revisión final y gates del DoD | T31–T33 | Orquestador | TODO |
+| T32 | M5 | Auditar API OpenAPI y SQL vs referencia | T30 | Auditor | DONE (OpenAPI y ocho operaciones verificadas; Alembic `0003_generic_format`, `alembic check` limpio; discrepancia DIAGNOSIS_REQUIRED corregida posteriormente) |
+| T33 | M5 | Instalación local, ejemplos curl y README final | T30, T32 | Documentación | DONE (README, operación, guía raíz y consola alineados; recorrido HTTP de análisis/IA/cuentas/bibliotecas; 1748 pruebas, cobertura96 %, gates limpios) |
+| T34 | M5 | Revisión final y gates del DoD | T31–T33 | Orquestador | DONE (1748 pruebas, cobertura96 %, Ruff/formato/mypy limpios, OpenAPI/Alembic/FK verificados; sin bloqueantes técnicos del MVP; AI03/ACC02 siguen como operaciones externas opcionales) |
+| EXP01 | Ampliacion ADR-042 | Exportar informes seleccionables en HTML, PDF y CSV desde API y frontal | T34 | Integrador | DONE (endpoint GET protegido; ReportLab PDF; HTML escapado; CSV anti-formula;1762 pruebas y gates globales limpios) |
+| CMP01 | Ampliacion ADR-043 | Comparar incidencias entre dos analisis guardados por huella C3, API y frontal | T34, EXP01 | Integrador | DONE (GET compare de solo lectura; 8 casos nuevos HTTP/cuentas; regresion1770 sin fallos; Ruff/formato114/mypy108 limpios; Node y navegador con datos sinteticos) |
+| DEMO01 | Presentacion | Script de datos sinteticos de demostracion via API | CMP01 | Integrador | DONE (16 ejecuciones deterministas de 4 apps/formatos; 2 pruebas nuevas; carga real en backend aislado) |
+| UI07 | Presentacion | Panel de inicio, graficos SVG, comparacion visual y diagnostico IA en tarjetas | CMP01, DEMO01 | Integrador | DONE (solo frontal, sin cambios de API; npm test/check; navegador con datos de demo y proveedor fake) |
+| UI08 | Presentacion | Modo oscuro persistente, microanimaciones, esqueleto de carga y avisos | UI07 | Integrador | DONE (solo frontal; colores claros fijos sustituidos por variables CSS; theme.js probado en Node; navegador claro/oscuro, diagnostico y exportacion) |
+
+## Cierre DEMO01 y UI07 — Datos de demostración y frontal visual
+
+- **Alcance autorizado:** mejoras visuales para la presentación del propietario
+  (2026-12-01). Sin cambios de contratos, SQL, migraciones, IA ni base personal.
+- **DEMO01:** `tools/seed_demo.py` (y `tools/__init__.py` para tiparlo e
+  importarlo en pruebas) genera 16 logs sintéticos deterministas de
+  `tienda-pedidos` (Spring Boot), `pasarela-pagos` (JSON Lines), `web-publica`
+  (Nginx) y `batch-facturas` (Python) entre el 23 y el 27/11/2026, y los sube por
+  la API, con login opcional por consola si hay cuentas. Las incidencias usan
+  `pedidoId=` o textos fijos para agruparse con el normalizador actual.
+  `test_demo_seed.py` comprueba determinismo, límites, formato detectado, ausencia
+  de líneas no interpretadas, timeline, HTTP 5xx y evolución NEW/RESOLVED y
+  al alza/a la baja entre la primera y la última ejecución de cada aplicación.
+- **UI07:** `public/charts.js` (SVG/HTML sin dependencias, compatible con la CSP),
+  pestaña **Panel** por defecto, gráficos en **Estadísticas** (también en
+  preview), banner de tendencia y barras antes/ahora en **Comparar** y tarjetas
+  del diagnóstico IA con barra de confianza y referencias que abren la incidencia.
+  `server.test.js` cubre el recurso, los nuevos elementos y las funciones puras
+  `niceMax` y `comparisonTrend`.
+- **Verificación:** `pytest` completo **1772 passed**; `ruff check`, `ruff format
+  --check` (117 archivos) y `mypy app tests tools` (112 archivos) limpios;
+  `npm test` y `npm run check` correctos. Navegador con backend aislado en
+  127.0.0.1:8001 (SQLite temporal, cuentas desactivadas, proveedor `fake`) y
+  frontal en5175: panel, estadísticas Spring/Nginx, comparación, diagnóstico y
+  apertura de incidencia citada. Base temporal eliminada; base personal no tocada.
+- **Límites:** el panel usa como máximo los500 análisis más recientes y agrupa
+  por nombre de aplicación; la tendencia es una regla simple y explicable, no una
+  métrica estadística. Vista móvil no verificada en navegador.
+- **UI08 (posterior):** tema claro/oscuro con `public/theme.js` (sin `defer`,
+  preferencia del sistema y `localStorage`) y 66 colores claros fijos de
+  `app.css` convertidos en variables; microanimaciones, esqueleto del panel y
+  avisos breves al guardar, exportar, diagnosticar y eliminar, desactivados con
+  `prefers-reduced-motion`. `server.test.js` prueba `theme.js` con preferencia
+  guardada, del sistema, valor inválido y almacenamiento bloqueado. Corregido en
+  DEMO01 el día de los eventos de `pasarela-pagos` y `web-publica`, que iba un día
+  por detrás del nombre del archivo; la prueba lo comprueba ahora.
+
+## Cierre CMP01 — Comparación entre análisis (ADR-043)
+
+- **Alcance autorizado:** primera ampliación propuesta tras el MVP, por petición
+  expresa del propietario. Sin cambios de SQL, migraciones, C1-C6, DTOs previos,
+  IA ni base personal.
+- **Archivos:** nuevo `app/services/comparison.py`; cambios en
+  `app/schemas/analyses.py` (DTOs de comparación), `app/api/analyses.py` (ruta),
+  `app/api/dependencies.py` (`baseline_id` UUID v4) y
+  `app/api/exception_handlers.py` (`query.baseline_id` → `INVALID_ANALYSIS_ID`).
+  Frontal: `api.js`, `app.js`, `index.html`, `app.css` (pestaña **Comparar**).
+  Pruebas en `test_analyses_api.py`, `test_accounts_api.py` y `server.test.js`.
+- **Pruebas verificables:** clasificación de las cinco categorías, orden,
+  deltas, IDs de grupo y simetría al invertir; formatos/aplicaciones distintos;
+  truncado con resumen completo; mismo ID, UUID inválido/ausente e inexistente;
+  aislamiento entre cuentas (404 en ambos sentidos) y ruta protegida sin sesión;
+  ausencia de llamadas IA; OpenAPI actualizado. `pytest` completo: **1770
+  passed**; `ruff check`, `ruff format --check` (114 archivos) y `mypy app tests`
+  (108 archivos) limpios. Frontal: `npm test` y `npm run check` correctos.
+- **Navegador:** backend aislado en127.0.0.1:8001 con SQLite temporal migrada a
+  0003 y cuentas desactivadas, frontal en5175; dos logs JSON Lines sintéticos de
+  la misma aplicación y `spring_boot.log`. Preselección del análisis anterior,
+  cinco categorías, deltas, tabla y aviso de formato/aplicación distintos
+  verificados. Base temporal eliminada al terminar; base personal no tocada.
+- **Límites:** compara grupos persistidos, no eventos; ocurrencias absolutas,
+  sin normalizar por volumen; lista de candidatos limitada a los100 análisis más
+  recientes; vista móvil no verificada en navegador.
+
+## Cierre ACC02 — Activación local de cuentas
+
+- **Estado previo:** base SQLite en `0003_generic_format`, `AUTH_ENABLED=true`,
+  una cuenta activa `admin`,17 análisis y15 sin propietario. No se leyó ni
+  solicitó contraseña, cookie o token.
+- **Respaldo:** se creó con la API de backup de SQLite mientras el origen podía
+  permanecer en uso. Archivo fuera del repositorio:
+  `C:\Users\a900971\LogAnalyzerAI_Backups\loganalyzer-antes-acc02-20261118-163927922579.db`.
+  `integrity_check=ok`, `foreign_key_check` vacío,1 usuario y17 análisis;
+  SHA-256 `2c4df1dfcfa22ca70868e844171180210a70dc83ef0a7cb2102db644ea24ae1a`.
+- **Autorización/adopción:** el propietario autorizó expresamente asignar los15
+  análisis sin dueño a `admin`. El comando `python -m app.manage_accounts
+  --username admin --confirm` informó `Analisis asignados: 15.`
+- **Verificación final:**17 análisis totales,0 sin propietario,17 propiedad de
+  `admin`; integridad SQLite correcta y ninguna clave foránea inválida. No se
+  modificaron estadísticas, grupos, contextos ni diagnósticos.
+- **Operación:** la aplicación ya puede exigir sesión privada. La contraseña
+  existente se gestiona únicamente mediante el navegador/flujo de cambio de
+  contraseña; no se envía al asistente ni se versiona.
+
+## Revalidación AI03 — Gemini real aislado
+
+- **Autorización/alcance (2026-11-18):** una sola petición real al proveedor
+  configurado `gemini-3.8-flash`, con el fixture sintético `spring_boot.log`.
+  Se usó backend aislado en127.0.0.1:8001 y SQLite temporal migrada a0003.
+  OpenAI fallback se anuló solo en ese proceso para que una sola petición externa
+  correspondiera exclusivamente a Gemini. No se leyó ni publicó la clave.
+- **Resultado remoto:** diagnóstico HTTP503/`AI_PROVIDER_UNAVAILABLE`;
+  telemetría segura con `stage=upstream_http`, `upstream_status=503` y
+  duración Gemini3668.186ms. No hubo retry, conmutación ni modificación de modelo,
+  clave, plazos, código o configuración persistente.
+- **Integridad local:** el análisis temporal conservó4 eventos y2 grupos;
+  diagnóstico quedó `FAILED` con `AI_PROVIDER_UNAVAILABLE`. Reporte y detalle
+  conservaron sus agregados; DELETE devolvió204 y el servidor temporal se detuvo.
+  No se tocó la base personal ni se activaron cuentas.
+- **Conclusión:** AI03 permanece BLOCKED por disponibilidad externa. El camino
+  local, validación C5, estados y atomicidad sí funcionan. Una alternativa de
+  modelo o proveedor requiere decisión, autorización de envío/coste y una nueva
+  tarea; no se debe repetir automáticamente ante503.
+
+## Cierre T32 y T33 — API, esquema y documentación final
+
+- **T32:** OpenAPI comprobado frente a las ampliaciones vigentes: ocho operaciones
+  de análisis, cinco de autenticación, nueve de bibliotecas y preview separada.
+  La base local está en `0003_generic_format`; `alembic check` no detecta
+  operaciones pendientes y `foreign_key_check` forma parte de las migraciones
+  validadas. Se detectó y corrigió una única divergencia documental/de prueba:
+  `DIAGNOSIS_REQUIRED: 409`, introducido por FUP01/ADR-041.
+- **T33:** se actualizaron README, operación local, guía Windows y README de la
+  consola. Se documentaron preparación de `.venv`, migración segura, tres
+  procesos, preview, ocho operaciones, fake IA/seguimiento, cuentas y bibliotecas
+  sin exponer secretos. Los ejemplos usan IDs sustituidos y bases demostrativas;
+  no activan cuentas ni proveedores reales.
+- **Pruebas:** regresión Python final de1748 casos correctos y cobertura96 %.
+  Ruff check/format y mypy sobre107 archivos limpios. Frontend y consola:
+  pruebas Node y comprobaciones de sintaxis correctas; panel verificado en
+  escritorio y390 px con gráficos de cobertura/rendimiento y sin desbordamiento.
+- **Límites:** T34 sigue TODO. AI03 permanece bloqueada para validación real del
+  proveedor y ACC02 para adopción personal de cuentas/historial. La documentación
+  no certifica seguridad de producción, anonimización completa, SLA ni cuota.
+
+## Cierre T34 — Gate final M5
+
+### Identidad
+
+- **TASK-ID / hito:** T34 / cierre M5.
+- **Alcance autorizado:** revisión final read-only del MVP, DoD, contratos,
+  OpenAPI, SQL, seguridad, documentación, frontend y consola. Sin proveedores
+  reales, adopción de cuentas, cambios sobre bases ajenas ni publicación GitHub.
+- **Base:** `73eabcb` de `main`; cambios locales de documentación y panel visual
+  todavía pendientes de commit al cierre.
+- **Archivos modificados durante T34:** solo documentación de estado, además de
+  los cambios previos de T33 ya revisados. No se modifica producción Python.
+
+### Contrato y decisiones
+
+- C1–C6 conservados; FMT01, ADR-027, ADR-038 y ADR-041 aplicados según su alcance.
+- Las siete operaciones históricas más follow-up ADR-041 aparecen en OpenAPI.
+  Se verifican además cinco rutas de autenticación, nueve de bibliotecas y preview.
+- SQL: `0003_generic_format (head)`, `alembic check` sin operaciones pendientes,
+  once tablas de negocio más `alembic_version`, `PRAGMA foreign_key_check` vacío.
+
+### Pruebas verificables
+
+| Comando real ejecutado | Resultado |
+|---|---|
+| `pytest tests -q` |1748 correctas;1 aviso previo Starlette/httpx |
+| `ruff check .` / `ruff format --check .` | Limpio;112 archivos formateados |
+| `mypy` |107 archivos sin errores |
+| `npm test` / `npm run check` en frontend | Correctos |
+| `npm test` / `npm run check` en consola | Correctos |
+| Cobertura `pytest --cov=app` |96 %;3617/3766 líneas |
+| `alembic current` / `alembic check` | Head0003 y sin desviaciones |
+| OpenAPI generado en memoria |16 rutas;8 operaciones de análisis por ADR vigente |
+| Escaneo Git de secretos | Sin credenciales reconocibles fuera de fixtures sintéticas |
+
+No se ejecutó IA real ni se adoptó la base personal: requieren autorización y no
+forman parte de la certificación offline/final local.
+
+### Revisión de seguridad
+
+- Los tests usan fake/transportes interceptados y SQLite temporal.
+- No se almacenan logs o Markdown originales; las salidas persistidas pasan por
+  saneado heurístico, que no equivale a anonimización.
+- Los cuatro hallazgos T31 están remediados por SEC01; no se realiza un pentest,
+  ni una certificación de red, retención o despliegue público.
+- `pytest-cov` es la única dependencia de desarrollo nueva y está justificada
+  por la consola de calidad.
+
+### Resultado
+
+- **Qué funciona:** ingestión, cinco formatos, estadísticas/agrupación,
+  persistencia/cascada, ocho operaciones de análisis, frontend, diagnóstico
+  explícito offline, cuentas/bibliotecas opcionales y consola gráfica.
+- **Qué falta / riesgos:** AI03 necesita comprobar disponibilidad/modelo real;
+  ACC02 necesita una decisión separada para activar cuentas y adoptar historial.
+  Persisten los límites de saneado, salida IA, retención del proveedor, IN_PROGRESS
+  huérfano y Node12.22 histórico sin soporte.
+- **Recomendación:** cerrar M5 como MVP local verificado. Versionar los cambios
+  recientes, y resolver AI03/ACC02 únicamente en tareas separadas y autorizadas.
 
 ## Cierre AI04 - Respaldo OpenAI Opcional (ADR-039)
 

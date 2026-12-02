@@ -7,12 +7,20 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.ai.contracts import FollowUpTurn
-from app.api.dependencies import AnalysisID, DiagnosisStore, Gateway, groups_query, history_query
+from app.api.dependencies import (
+    AnalysisID,
+    BaselineID,
+    DiagnosisStore,
+    Gateway,
+    groups_query,
+    history_query,
+)
 from app.api.uploads import UPLOAD_REQUEST_BODY, read_uploads
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.domain.persistence import AnalysisQuery, GroupQuery, Page
 from app.schemas.analyses import (
+    AnalysisComparisonDTO,
     AnalysisDetailDTO,
     AnalysisSummaryDTO,
     CreatedAnalysisDTO,
@@ -27,10 +35,12 @@ from app.schemas.analyses import (
     issue_dto,
 )
 from app.schemas.errors import ErrorResponse
+from app.services.comparison import get_comparison
 from app.services.diagnosis import diagnose_analysis
 from app.services.follow_up import ask_about_report
 from app.services.ingestion import ingest_log
 from app.services.queries import get_detail, get_report
+from app.services.report_exports import ExportFormat, export_filename, export_report
 
 Item = TypeVar("Item")
 
@@ -125,6 +135,50 @@ def list_issues(
 )
 def analysis_report(analysis_id: AnalysisID, gateway: Gateway) -> ReportDTO:
     return get_report(analysis_id, gateway)
+
+
+@router.get(
+    "/{analysis_id}/report/export",
+    summary="Exportar el informe guardado",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "text/html": {},
+                "text/csv": {},
+                "application/pdf": {},
+            }
+        }
+    },
+)
+def export_analysis_report(
+    analysis_id: AnalysisID,
+    gateway: Gateway,
+    format: ExportFormat = "html",
+) -> Response:
+    report = get_report(analysis_id, gateway)
+    content, media_type = export_report(report, format)
+    filename = export_filename(report, format)
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(
+    "/{analysis_id}/compare",
+    response_model=AnalysisComparisonDTO,
+    summary="Comparar incidencias con un analisis de referencia",
+)
+def compare_analyses(
+    analysis_id: AnalysisID, baseline_id: BaselineID, gateway: Gateway
+) -> AnalysisComparisonDTO:
+    return get_comparison(analysis_id, baseline_id, gateway)
 
 
 @router.post(

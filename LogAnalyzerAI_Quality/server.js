@@ -15,6 +15,7 @@ const MAX_OUTPUT = 500000;
 function createQualityServer(options = {}) {
   const backendRoot = options.backendRoot || DEFAULT_BACKEND_ROOT;
   const frontendRoot = options.frontendRoot || DEFAULT_FRONTEND_ROOT;
+  const reportsRoot = options.reportsRoot || REPORTS_ROOT;
   const python = options.pythonExecutable || path.join(
     backendRoot, ".venv", process.platform === "win32" ? "Scripts\\python.exe" : "bin/python"
   );
@@ -24,6 +25,30 @@ function createQualityServer(options = {}) {
   const state = { active: null, history: [] };
 
   const checks = {
+    all: {
+      label: "Suite completa QA",
+      reports: ["coverage.json", "performance.json"],
+      steps: [
+        {
+          command: python,
+          args: [
+            "-m", "pytest", "tests", "-q", "--cov=app",
+            `--cov-report=json:${path.join(reportsRoot, "coverage.json")}`,
+          ],
+          cwd: backendRoot,
+        },
+        { command: python, args: ["-m", "ruff", "check", "."], cwd: backendRoot },
+        { command: python, args: ["-m", "ruff", "format", "--check", "."], cwd: backendRoot },
+        { command: python, args: ["-m", "mypy"], cwd: backendRoot },
+        { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["test"], cwd: frontendRoot },
+        { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["run", "check"], cwd: frontendRoot },
+        {
+          command: python,
+          args: [path.join("tools", "performance_probe.py"), "--iterations", "10"],
+          cwd: backendRoot,
+        },
+      ],
+    },
     backend: {
       label: "Tests backend",
       steps: [{ command: python, args: ["-m", "pytest", "-q"], cwd: backendRoot }],
@@ -35,7 +60,7 @@ function createQualityServer(options = {}) {
         command: python,
         args: [
           "-m", "pytest", "tests", "-q", "--cov=app",
-          `--cov-report=json:${path.join(REPORTS_ROOT, "coverage.json")}`,
+          `--cov-report=json:${path.join(reportsRoot, "coverage.json")}`,
         ],
         cwd: backendRoot,
       }],
@@ -80,6 +105,78 @@ function createQualityServer(options = {}) {
     }
   }
 
+  function duration(job) {
+    return Math.max(0, new Date(job.finishedAt).getTime() - new Date(job.startedAt).getTime());
+  }
+
+  function parsedTestCount(output) {
+    const match = output.match(/(\d+)\s+passed(?:,\s*\d+\s+\w+)*(?:\s+in\s+[\d.]+s)?/);
+    return match ? Number(match[1]) : null;
+  }
+
+  function reportGeneratedFor(job, name) {
+    const reportPath = path.join(reportsRoot, name);
+    return fs.existsSync(reportPath)
+      && fs.statSync(reportPath).mtimeMs >= new Date(job.startedAt).getTime() - 1000;
+  }
+
+  function finishJob(job, definition, status, exitCode = 0) {
+    job.finishedAt = new Date().toISOString();
+    job.status = status;
+    job.exitCode = exitCode;
+    job.durationMs = duration(job);
+    const metrics = [];
+    const tested = parsedTestCount(job.output);
+    if (tested !== null) metrics.push({ label: "Pruebas superadas", value: String(tested) });
+
+    const reports = definition.reports || (definition.report ? [definition.report] : []);
+    if (reports.includes("coverage.json") && reportGeneratedFor(job, "coverage.json")) {
+      try {
+        const coverage = JSON.parse(fs.readFileSync(path.join(reportsRoot, "coverage.json"), "utf8"));
+        metrics.unshift(
+          { label: "Cobertura", value: `${Number(coverage.totals.percent_covered).toFixed(1)} %` },
+          {
+            label: "Líneas cubiertas",
+            value: `${coverage.totals.covered_lines}/${coverage.totals.num_statements}`,
+          }
+        );
+      } catch (error) {
+        job.output += `\nNo se pudo interpretar el informe de cobertura: ${error.message}\n`;
+      }
+    }
+    if (reports.includes("performance.json") && reportGeneratedFor(job, "performance.json")) {
+      const reportPath = path.join(reportsRoot, "performance.json");
+      if (fs.existsSync(reportPath)) {
+        try {
+          const performance = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+          const average = performance.fixtures.reduce((sum, item) => sum + item.average_ms, 0)
+            / performance.fixtures.length;
+          metrics.push(
+            { label: "Fixtures medidos", value: String(performance.fixtures.length) },
+            { label: "Tiempo medio", value: `${average.toFixed(1)} ms` }
+          );
+        } catch (error) {
+          job.output += `\nNo se pudo interpretar el informe de rendimiento: ${error.message}\n`;
+        }
+      }
+    }
+    if (job.check === "quality") {
+      metrics.push({ label: "Controles", value: "Ruff, formato y mypy" });
+    }
+    if (job.check === "frontend") {
+      metrics.push({ label: "Validaciones", value: "Pruebas Node y sintaxis" });
+    }
+    job.summary = {
+      status,
+      title: status === "passed" ? `${job.label} finalizado correctamente` : `${job.label} finalizado con errores`,
+      description: status === "passed"
+        ? `Se completaron ${job.totalSteps} de ${job.totalSteps} pasos sin errores.`
+        : `Se detuvo con código ${exitCode}. Revisa la salida técnica para localizar el problema.`,
+      durationMs: job.durationMs,
+      metrics,
+    };
+  }
+
   function runStep(job, definition, index) {
     const step = definition.steps[index];
     job.step = index + 1;
@@ -87,9 +184,8 @@ function createQualityServer(options = {}) {
     try {
       processHandle = runner(step.command, step.args, step.cwd);
     } catch (error) {
-      job.finishedAt = new Date().toISOString();
-      job.status = "failed";
       job.output += `\nNo se pudo iniciar el proceso: ${error.message}\n`;
+      finishJob(job, definition, "failed", 1);
       return;
     }
     const stdout = processHandle.stdout || new EventEmitter();
@@ -97,29 +193,25 @@ function createQualityServer(options = {}) {
     stdout.on("data", (chunk) => safeOutput(job, chunk));
     stderr.on("data", (chunk) => safeOutput(job, chunk));
     processHandle.on("error", (error) => {
-      job.finishedAt = new Date().toISOString();
-      job.status = "failed";
       job.output += `\nError al ejecutar: ${error.message}\n`;
+      finishJob(job, definition, "failed", 1);
     });
     processHandle.on("close", (code) => {
       if (job.status === "failed") return;
       if (code !== 0) {
-        job.finishedAt = new Date().toISOString();
-        job.status = "failed";
-        job.exitCode = code;
+        finishJob(job, definition, "failed", code);
         return;
       }
       if (index + 1 < definition.steps.length) {
         runStep(job, definition, index + 1);
         return;
       }
-      if (definition.report === "performance.json") {
+      const reports = definition.reports || (definition.report ? [definition.report] : []);
+      if (reports.includes("performance.json")) {
         const match = job.output.match(/(\{\s*"kind":\s*"local-performance-probe"[\s\S]*\})\s*$/);
-        if (match) fs.writeFileSync(path.join(REPORTS_ROOT, definition.report), match[1]);
+        if (match) fs.writeFileSync(path.join(reportsRoot, "performance.json"), match[1]);
       }
-      job.finishedAt = new Date().toISOString();
-      job.status = "passed";
-      job.exitCode = 0;
+      finishJob(job, definition, "passed", 0);
     });
   }
 
@@ -127,7 +219,7 @@ function createQualityServer(options = {}) {
     const definition = checks[name];
     if (!definition) return null;
     if (state.active && state.active.status === "running") return false;
-    fs.mkdirSync(REPORTS_ROOT, { recursive: true });
+    fs.mkdirSync(reportsRoot, { recursive: true });
     const job = {
       id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       check: name,
@@ -140,12 +232,25 @@ function createQualityServer(options = {}) {
       totalSteps: definition.steps.length,
       output: "",
       outputTruncated: false,
+      summary: null,
     };
     state.active = job;
     state.history.unshift(job);
     state.history = state.history.slice(0, 10);
     runStep(job, definition, 0);
     return job;
+  }
+
+  function reportStatus() {
+    return ["coverage.json", "performance.json"].map((name) => {
+      const reportPath = path.join(reportsRoot, name);
+      if (!fs.existsSync(reportPath)) return { name, available: false, generatedAt: null };
+      return {
+        name,
+        available: true,
+        generatedAt: fs.statSync(reportPath).mtime.toISOString(),
+      };
+    });
   }
 
   return http.createServer((request, response) => {
@@ -167,19 +272,29 @@ function createQualityServer(options = {}) {
       json(response, 200, {
         active: state.active,
         history: state.history,
-        checks: Object.keys(checks).map((name) => ({ name, label: checks[name].label })),
+        checks: Object.keys(checks).map((name) => ({
+          name,
+          label: checks[name].label,
+          steps: checks[name].steps.length,
+        })),
+        reports: reportStatus(),
+        environment: {
+          host: "127.0.0.1",
+          port: Number(process.env.PORT || 5174),
+          mode: "Desarrollo local",
+        },
       });
       return;
     }
     if (request.method === "GET" && url.pathname === "/api/report/coverage") {
-      const report = path.join(REPORTS_ROOT, "coverage.json");
+      const report = path.join(reportsRoot, "coverage.json");
       if (!fs.existsSync(report)) return json(response, 404, { error: "Cobertura no generada." });
       response.setHeader("Content-Type", "application/json; charset=utf-8");
       response.end(fs.readFileSync(report));
       return;
     }
     if (request.method === "GET" && url.pathname === "/api/report/performance") {
-      const report = path.join(REPORTS_ROOT, "performance.json");
+      const report = path.join(reportsRoot, "performance.json");
       if (!fs.existsSync(report)) return json(response, 404, { error: "Rendimiento no medido." });
       response.setHeader("Content-Type", "application/json; charset=utf-8");
       response.end(fs.readFileSync(report));

@@ -136,6 +136,37 @@ flowchart TD
 
 **T31 auditada y SEC01 completada (2026-11-11):** cuatro hallazgos originales (dos altos/dos medios) corregidos con autorizacion posterior ADR-038: saneador1.1 Google, Host explicito, Origin de escrituras sin cuentas y access log sin queries. Regresion completa1704 sin fallos y Ruff/formato105/mypy101 correctos, con fixtures temporales y sin Gemini o base privada. [Informe historico y remediacion](../06-seguridad/AUDITORIA_T31_SEGURIDAD_PRIVACIDAD.md#remediacion-sec01-posterior-a-la-auditoria). Reinicio backend necesario; sin reescritura de historicos/backups o activacion de cuentas. No significa seguridad general aprobada; T32/T33 no iniciadas, M5/T34 no cerrados y AI03/ACC02 sin cambios.
 
+**T32 y T33 completadas (2026-11-18):** OpenAPI y esquema SQL auditados contra
+las ampliaciones ADR-027/FMT01/FUP01; ocho operaciones de análisis, cuentas y
+bibliotecas alineadas; Alembic `0003_generic_format` y `alembic check` limpios.
+Se corrigió el oráculo de `DIAGNOSIS_REQUIRED=409`. README, guía operativa,
+instrucciones Windows y consola documentan arranque, variables, respaldo,
+ejemplos PowerShell/curl, cobertura y benchmark sin secretos. Regresión1748,
+cobertura96 %, Ruff/formato y mypy107 limpios; pruebas Node y navegador
+escritorio/móvil correctos. T34 sigue pendiente y AI03/ACC02 continúan bloqueadas.
+
+**T34 y M5 completados (2026-11-18):** gate final local aprobado. Regresión
+final1748 pruebas sin fallos, cobertura96 %, Ruff y formato limpios, mypy107
+sin errores, frontend/consola Node correctos, OpenAPI16 rutas, Alembic
+`0003_generic_format`, FK sin inconsistencias y escaneo de secretos sin
+hallazgos fuera de fixtures. El cierre cubre el MVP local offline y conserva
+como bloqueos externos separados AI03 (proveedor/modelo real) y ACC02
+(activación y adopción de cuentas), sin convertirlos en una garantía de
+producción, seguridad certificada, anonimato, SLA o cuota.
+
+**AI03 revalidado (2026-11-18):** una única prueba real, aislada y sintética
+confirmó que `gemini-3.8-flash` sigue devolviendo HTTP503. La telemetría segura
+clasificó `AI_PROVIDER_UNAVAILABLE` en3,668s; no se activó OpenAI, no hubo retry,
+los4 eventos/2 grupos permanecieron íntegros y el diagnóstico quedó FAILED antes
+de borrar el análisis temporal. AI03 continúa BLOCKED por disponibilidad externa;
+no bloquea el MVP local offline ni M5.
+
+**ACC02 completada (2026-11-18):** el modo autenticado ya estaba configurado
+con una cuenta `admin` y el esquema0003. Tras copia SQLite externa verificada,
+el propietario autorizó asignar explícitamente15 análisis históricos. Quedaron
+17 análisis, todos propiedad de `admin`,0 sin propietario y0 errores FK. No se
+leyó ni transmitió contraseña, ni se cambiaron hechos o diagnósticos.
+
 - Suite de aceptación de la documentación original, fixtures de cuatro formatos, smoke de Swagger.
 - Pruebas de inyección de prompt, anonimización, timeout, entrada sobredimensionada y datos incorrectos.
 - Revisión de schema SQL real contra referencia; verificar Alembic limpio en BD vacía.
@@ -143,6 +174,19 @@ flowchart TD
 - Actualizar el tablero y cerrar tareas con evidencia, revisar dependencias, limitar logs de la API.
 
 **Gate M5:** informe de revisión sin bloqueantes conocidos, tests ejecutados, lint, documentación API actualizada, explicación de límites reales del sanitizer; sin afirmar “producción segura”.
+
+## Ampliaciones posteriores al MVP
+
+**CMP01 completada (2026-12-01, ADR-043):** comparación entre dos análisis
+guardados mediante `GET /api/v1/analyses/{id}/compare?baseline_id=...` y pestaña
+**Comparar** del frontal. Empareja grupos por huella C3 y los clasifica como
+nuevos, al alza, a la baja, resueltos o estables; sin SQL, migraciones ni IA.
+Regresión1770 sin fallos y gates limpios; evidencia en TASK_BOARD.
+
+**DEMO01 y UI07 completadas (2026-12-01):** datos sintéticos de demostración
+(`tools/seed_demo.py`) y frontal más visual: panel de inicio con cifras y
+tendencias, gráficos SVG sin dependencias en estadísticas, comparación con
+indicador de tendencia y diagnóstico IA en tarjetas. Sin cambios de API ni SQL.
 
 ## Entregables al final de cada hito
 

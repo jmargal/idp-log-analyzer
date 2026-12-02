@@ -1,6 +1,7 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
+const charts = globalThis.LogAnalyzerCharts;
 const apiBaseUrl = globalThis.LOGANALYZER_CONFIG.apiBaseUrl;
 const api = globalThis.createLogAnalyzerAPI(apiBaseUrl);
 byId("api-docs").href = `${apiBaseUrl}/docs`;
@@ -37,13 +38,49 @@ let pendingDiagnosis = null;
 let followUpTurns = [];
 let followUpRequest = null;
 let followUpRevision = 0;
+let compareData = null;
+let compareRevision = 0;
+let compareCandidatesFor = null;
+let dashboardRevision = 0;
 const diagnosisNames = { NOT_REQUESTED: "No solicitado", IN_PROGRESS: "En curso", COMPLETED: "Completado", FAILED: "Fallido", UNCONFIRMED: "Sin confirmar" };
+const changeNames = { NEW: "Nueva", INCREASED: "Al alza", DECREASED: "A la baja", RESOLVED: "Resuelta", UNCHANGED: "Sin cambios" };
+const changeTotals = { NEW: "Nuevas", INCREASED: "Al alza", DECREASED: "A la baja", RESOLVED: "Resueltas", UNCHANGED: "Sin cambios" };
+const confidenceNames = { LOW: "baja", MEDIUM: "media", HIGH: "alta" };
 
 function refreshIcons() {
   if (globalThis.lucide) globalThis.lucide.createIcons({ attrs: { "stroke-width": 1.7 } });
 }
 
 function setStatus(message) { byId("upload-status").textContent = message; }
+
+// Avisos breves no bloqueantes; los errores siguen usando el banner persistente.
+function toast(message, kind = "success", iconName = "circle-check") {
+  const region = byId("toast-region");
+  const item = document.createElement("div");
+  item.className = `toast toast-${kind}`;
+  const symbol = document.createElement("i");
+  symbol.setAttribute("data-lucide", iconName);
+  const text = document.createElement("span");
+  text.textContent = message;
+  item.append(symbol, text);
+  region.append(item);
+  while (region.children.length > 3) region.firstElementChild.remove();
+  refreshIcons();
+  setTimeout(() => {
+    item.classList.add("leaving");
+    setTimeout(() => item.remove(), 300);
+  }, 3800);
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const dark = theme === "dark";
+  const button = byId("theme-toggle");
+  button.title = dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+  button.setAttribute("aria-label", button.title);
+  button.setAttribute("aria-pressed", String(dark));
+  try { localStorage.setItem("loganalyzer-theme", theme); } catch (error) { /* Almacenamiento no disponible: el tema solo dura esta pestana. */ }
+}
 function clearError() { byId("error-banner").hidden = true; }
 function showError(title, message, reference = "") {
   byId("error-title").textContent = title;
@@ -76,6 +113,10 @@ function clearResults() {
   byId("diagnosis-state").textContent = "IA no solicitada";
   byId("tab-events").hidden = false;
   byId("tab-report").hidden = true;
+  byId("tab-compare").hidden = true;
+  resetComparison();
+  byId("report-export-controls").hidden = true;
+  byId("export-report").disabled = true;
   byId("groups-status").textContent = "";
   byId("report-status").textContent = "";
   byId("report-table").hidden = true;
@@ -132,7 +173,7 @@ function setBusy(value) {
   fileInput.disabled = value;
   for (const id of ["choose-file", "format", "choose-context", "remove-context", "context-file", "application", "saved-context"]) byId(id).disabled = value;
   updateUploadButtons();
-  for (const id of ["workspace-tab", "history-tab", "library-tab", "new-analysis", "reload-analysis", "delete-analysis"]) byId(id).disabled = value;
+  for (const id of ["dashboard-tab", "workspace-tab", "history-tab", "library-tab", "new-analysis", "reload-analysis", "delete-analysis"]) byId(id).disabled = value;
   byId("submit-button").querySelector("span").textContent = value ? "Procesando..." : "Analizar y guardar";
   byId("upload-status").classList.toggle("busy", value);
   document.querySelector(".results").setAttribute("aria-busy", String(value));
@@ -300,6 +341,7 @@ async function submitUpload(persist) {
     if (accountVersion !== accountRevision) return;
     if (persist) {
       saveLocked = true;
+      toast(`Analisis guardado: ${data.statistics.total_events} eventos y ${data.statistics.unique_issue_groups} grupos de incidencias`, "success", "circle-check");
       await openAnalysis(data.id, data);
     } else {
       renderResult(data);
@@ -340,6 +382,30 @@ byId("download").addEventListener("click", () => {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+byId("export-report").addEventListener("click", async () => {
+  if (!activeAnalysisId || !reportData) return;
+  const button = byId("export-report");
+  button.disabled = true;
+  try {
+    const exported = await api.exportReport(activeAnalysisId, byId("report-export-format").value);
+    const url = URL.createObjectURL(exported.blob);
+    const link = element("a");
+    link.href = url;
+    link.download = exported.filename;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    byId("report-status").textContent = "Informe exportado";
+    toast(`Informe descargado: ${exported.filename}`, "success", "download");
+  } catch (error) {
+    showAPIError(error, "No se pudo exportar el informe");
+  } finally {
+    button.disabled = false;
+  }
 });
 function inputError() {
   if (selectedFile) {
@@ -393,6 +459,8 @@ function selectView(view) {
     byId(`panel-${tab.dataset.view}`).hidden = !active;
   }
   if (analysisData && view === "report" && !reportData && !diagnosisRequest) loadReport();
+  if ((analysisData || previewData) && view === "statistics") renderStatisticsCharts((analysisData || previewData).statistics);
+  if (analysisData && view === "compare" && compareCandidatesFor !== activeAnalysisId) loadCompareCandidates();
 }
 
 function resetExtendedResults() {
@@ -402,7 +470,7 @@ function resetExtendedResults() {
   selectView("events");
   for (const tab of document.querySelectorAll("[data-view]")) tab.disabled = true;
   for (const id of ["analysis-meta", "quality-warnings"]) byId(id).hidden = true;
-  for (const id of ["warning-list", "group-rows", "timeline-rows", "http-route-rows", "context-details"]) byId(id).replaceChildren();
+  for (const id of ["warning-list", "group-rows", "timeline-rows", "http-route-rows", "context-details", "severity-donut", "timeline-chart", "http-chart"]) byId(id).replaceChildren();
   byId("context-markdown").textContent = "";
   byId("group-total").textContent = "0";
   byId("group-search").value = "";
@@ -506,6 +574,31 @@ function showGroup(group) {
   byId("group-dialog").showModal();
 }
 
+function shortTime(value) {
+  const match = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(value || "");
+  return match ? `${match[2]}/${match[1]} ${match[3]}` : displayTime(value);
+}
+
+function renderStatisticsCharts(stats) {
+  const counts = stats.severity_counts;
+  charts.donut(byId("severity-donut"), levels.filter((level) => counts[level]).map((level) => ({ label: level, value: counts[level], className: `level-${level.toLowerCase()}` })), { centerLabel: "eventos", label: "Distribucion de eventos por nivel" });
+  const timeline = stats.timeline;
+  byId("timeline-chart").hidden = !timeline;
+  byId("timeline-chart-empty").hidden = Boolean(timeline);
+  byId("timeline-chart-meta").textContent = timeline ? `Intervalos de ${timeline.bucket_minutes} min / ${timeline.timezone_mode === "UTC" ? "UTC" : "hora local"}` : "";
+  if (timeline) {
+    const series = (label, key, className) => ({ label, className, area: true, points: timeline.points.map((point) => ({ y: point[key], label: `${shortTime(point.start)}: ${point[key]} ${label.toLowerCase()}` })) });
+    charts.lineChart(byId("timeline-chart"), [series("Eventos", "events", "series-events"), series("Incidencias", "issues", "series-issues")], { xLabels: timeline.points.map((point) => shortTime(point.start)), label: "Eventos e incidencias por intervalo" });
+  }
+  const http = stats.http_summary;
+  if (!http) return;
+  const classes = element("div");
+  const routes = element("div");
+  byId("http-chart").replaceChildren(classes, routes);
+  charts.stackedBars(classes, [{ label: "Respuestas", segments: ["1xx", "2xx", "3xx", "4xx", "5xx"].map((key) => ({ label: key, value: http.status_classes[key], className: `http-${key}` })) }], { legend: ["2xx", "3xx", "4xx", "5xx"].map((key) => ({ label: key, className: `http-${key}` })) });
+  charts.stackedBars(routes, http.top_error_routes.slice(0, 6).map((route) => ({ label: `${route.method} ${route.path}`, note: String(route.status), noteClass: route.status >= 500 ? "trend-up" : "trend-warn", segments: [{ label: String(route.status), value: route.count, className: route.status >= 500 ? "http-5xx" : "http-4xx" }] })));
+}
+
 function renderStatistics() {
   const stats = (analysisData || previewData).statistics;
   const qualities = { ZONED: "Con zona horaria", UNZONED: "Hora local sin zona", MIXED: "Fechas mixtas", NONE: "Sin fechas" };
@@ -517,9 +610,11 @@ function renderStatistics() {
   }
   fillDetails(byId("statistics-details"), fields);
   renderTimeline();
+  renderStatisticsCharts(stats);
   const http = stats.http_summary;
   byId("http-empty").hidden = Boolean(http);
   byId("http-classes").hidden = !http;
+  byId("http-chart").hidden = !http;
   byId("http-routes").hidden = !http;
   byId("http-total").textContent = http ? `${http.total_requests} peticiones` : "";
   byId("http-classes").replaceChildren();
@@ -643,6 +738,7 @@ function configureGroupControls(saved) {
 }
 
 function selectWorkspace(view) {
+  byId("dashboard-panel").hidden = view !== "dashboard";
   byId("workspace-panel").hidden = view !== "analysis";
   byId("history-panel").hidden = view !== "history";
   byId("library-panel").hidden = view !== "library";
@@ -667,11 +763,14 @@ function renderSaved(data) {
   byId("analysis-id").textContent = data.id;
   byId("tab-events").hidden = true;
   byId("tab-report").hidden = false;
+  byId("tab-compare").hidden = false;
   for (const tab of document.querySelectorAll("[data-view]")) tab.disabled = tab.hidden;
   byId("group-total").textContent = data.statistics.unique_issue_groups;
   byId("download").title = "Descargar informe JSON";
   byId("download").setAttribute("aria-label", "Descargar informe JSON");
   byId("download").disabled = true;
+  byId("report-export-controls").hidden = false;
+  byId("export-report").disabled = true;
   configureGroupControls(true);
   renderWarnings(data.warnings);
   renderStatistics();
@@ -806,6 +905,110 @@ async function loadHistory() {
   } finally { if (revision === historyRevision) byId("history-panel").setAttribute("aria-busy", "false"); }
 }
 
+function icon(name) {
+  const node = element("i");
+  node.setAttribute("data-lucide", name);
+  return node;
+}
+
+function kpiCard(label, value, iconName, className) {
+  const card = element("div", null, `kpi-card ${className || ""}`);
+  const number = element("strong", "0");
+  card.append(icon(iconName), element("span", label), number);
+  charts.animateNumber(number, value);
+  return card;
+}
+
+function trendNote(previous, latest) {
+  if (!previous) return { note: "1 ejecucion", noteClass: "trend-flat" };
+  const delta = latest.error_count - previous.error_count;
+  if (delta > 0) return { note: `\u2191 +${delta} errores`, noteClass: "trend-up" };
+  if (delta < 0) return { note: `\u2193 ${delta} errores`, noteClass: "trend-down" };
+  return { note: "= sin cambios", noteClass: "trend-flat" };
+}
+
+function renderDashboard(items) {
+  byId("dashboard-empty").hidden = Boolean(items.length);
+  byId("dashboard-content").hidden = !items.length;
+  if (!items.length) { refreshIcons(); return; }
+  const byApplication = new Map();
+  for (const item of items) {
+    const name = item.application || "Sin aplicacion";
+    if (!byApplication.has(name)) byApplication.set(name, []);
+    byApplication.get(name).push(item);
+  }
+  const sum = (key) => items.reduce((total, item) => total + item[key], 0);
+  byId("dashboard-kpis").replaceChildren(
+    kpiCard("Analisis guardados", items.length, "files", "kpi-accent"),
+    kpiCard("Aplicaciones", byApplication.size, "app-window"),
+    kpiCard("Eventos procesados", sum("total_events"), "activity"),
+    kpiCard("Errores detectados", sum("error_count"), "circle-alert", "kpi-error"),
+    kpiCard("Avisos", sum("warning_count"), "triangle-alert", "kpi-warn"),
+    kpiCard("Diagnosticos IA", items.filter((item) => item.diagnosis_status === "COMPLETED").length, "sparkles", "kpi-ai"),
+  );
+  const applications = Array.from(byApplication, ([name, runs]) => ({ name, runs, errors: runs.reduce((total, run) => total + run.error_count, 0) }));
+  const ranked = applications.slice().sort((first, second) => second.errors - first.errors || first.name.localeCompare(second.name));
+  const trendApps = ranked.slice(0, 5);
+  const longest = Math.max(...trendApps.map((app) => app.runs.length));
+  charts.lineChart(byId("dashboard-trend"), trendApps.map((app, index) => ({
+    label: app.name,
+    className: `series-${index}`,
+    points: app.runs.map((run, position) => ({ y: run.error_count, label: `${app.name} / ejecucion ${position + 1}: ${run.error_count} errores (${run.filename}, ${displayTime(run.created_at)})` })),
+  })), { xLabels: Array.from({ length: longest }, (_, index) => `Ejec. ${index + 1}`), label: "Errores por ejecucion y aplicacion", height: 240 });
+  const formats = new Map();
+  for (const item of items) formats.set(item.format, (formats.get(item.format) || 0) + 1);
+  charts.donut(byId("dashboard-formats"), Array.from(formats, ([format, value]) => ({ label: formatNames[format] || format, value, className: `format-${format.toLowerCase()}` })), { centerLabel: "analisis", label: "Analisis por formato" });
+  const watched = applications.map((app) => ({ ...app, latest: app.runs[app.runs.length - 1], previous: app.runs[app.runs.length - 2] }))
+    .sort((first, second) => second.latest.error_count - first.latest.error_count || second.latest.warning_count - first.latest.warning_count);
+  charts.stackedBars(byId("dashboard-applications"), watched.map((app) => ({
+    label: app.name,
+    ...trendNote(app.previous, app.latest),
+    onClick: () => openAnalysis(app.latest.id),
+    segments: [{ label: "Errores", value: app.latest.error_count, className: "fill-error" }, { label: "Avisos", value: app.latest.warning_count, className: "fill-warn" }],
+  })), { legend: [{ label: "Errores", className: "fill-error" }, { label: "Avisos", className: "fill-warn" }] });
+  const recent = byId("dashboard-recent");
+  recent.replaceChildren();
+  for (const item of items.slice(-6).reverse()) {
+    const row = element("button", null, "recent-item");
+    row.type = "button";
+    row.addEventListener("click", () => openAnalysis(item.id));
+    const name = element("span", null, "recent-name");
+    name.append(element("strong", item.filename), element("small", `${item.application || "Sin aplicacion"} / ${formatNames[item.format] || item.format} / ${displayTime(item.created_at)}`));
+    const badges = element("span", null, "recent-badges");
+    badges.append(element("span", `${item.error_count} errores`, "pill pill-error"), element("span", `${item.warning_count} avisos`, "pill pill-warn"));
+    if (item.diagnosis_status === "COMPLETED") badges.append(element("span", "IA", "pill pill-ai"));
+    row.append(icon(item.status === "COMPLETED_WITH_WARNINGS" ? "file-warning" : "file-check"), name, badges, icon("arrow-up-right"));
+    recent.append(row);
+  }
+  refreshIcons();
+}
+
+async function loadDashboard() {
+  const revision = ++dashboardRevision;
+  const account = accountRevision;
+  byId("dashboard-panel").setAttribute("aria-busy", "true");
+  byId("dashboard-status").textContent = "Cargando actividad...";
+  const firstLoad = byId("dashboard-content").hidden && byId("dashboard-empty").hidden;
+  byId("dashboard-skeleton").hidden = !firstLoad;
+  try {
+    const items = [];
+    let truncated = false;
+    for (let page = 1; page <= 5; page += 1) {
+      const data = await api.history({ page, page_size: 100, sort: "created_at_desc" });
+      if (revision !== dashboardRevision || account !== accountRevision) return;
+      items.push(...data.items);
+      truncated = data.pagination.has_next;
+      if (!truncated) break;
+    }
+    renderDashboard(items.reverse());
+    byId("dashboard-status").textContent = truncated ? `Ultimos ${items.length} analisis` : "";
+  } catch (error) {
+    if (revision !== dashboardRevision || account !== accountRevision) return;
+    byId("dashboard-status").textContent = "Panel no disponible";
+    showAPIError(error);
+  } finally { if (revision === dashboardRevision) { byId("dashboard-panel").setAttribute("aria-busy", "false"); byId("dashboard-skeleton").hidden = true; } }
+}
+
 function updateDiagnosisControls() {
   const unavailable = busy || !analysisData || !activeAnalysisId || Boolean(diagnosisRequest) || Boolean(followUpRequest);
   const waiting = ["IN_PROGRESS", "UNCONFIRMED"].includes(diagnosisState);
@@ -818,22 +1021,79 @@ function updateDiagnosisControls() {
   byId("report-diagnosis-status").textContent = analysisData ? diagnosisNames[diagnosisState] || diagnosisState : "";
 }
 
+function evidenceChips(ids) {
+  const known = new Map((reportData && reportData.top_issues || []).map((group) => [group.id, group]));
+  const list = element("div", null, "evidence-chips");
+  for (const id of ids) {
+    const group = known.get(id);
+    const chip = element("button", null, `evidence-chip${group ? ` level-${group.severity.toLowerCase()}` : ""}`);
+    chip.type = "button";
+    chip.title = group ? `${group.severity} / ${group.occurrences} ocurrencias / ${group.normalized_message}` : id;
+    chip.append(icon("link-2"), element("span", group ? group.normalized_message : `Grupo ${id.slice(0, 8)}`));
+    chip.addEventListener("click", () => openEvidence(id));
+    list.append(chip);
+  }
+  return list;
+}
+
+function openEvidence(id) {
+  const group = issueData && issueData.items.find((item) => item.id === id);
+  if (group) { showGroup(group); return; }
+  selectView("groups");
+  byId("groups-status").textContent = "La incidencia citada no esta en esta pagina; ajusta filtros u orden para localizarla.";
+}
+
 function renderDiagnosis(diagnosis, status) {
   diagnosisState = status || "NOT_REQUESTED";
   const target = byId("report-diagnosis");
   target.replaceChildren();
   byId("report-diagnosis-meta").replaceChildren();
   if (diagnosis) {
-    fillDetails(byId("report-diagnosis-meta"), [["Proveedor", diagnosis.provider], ["Modelo", diagnosis.model], ["Generado", displayTime(diagnosis.generated_at)], ["Evaluacion", diagnosis.assessment], ["Contexto utilizado", diagnosis.used_context ? "Si" : "No"], ["Origen", diagnosis.cached ? "Cache" : "Generacion"]]);
-    target.append(element("p", diagnosis.summary));
-    for (const hypothesis of diagnosis.hypotheses) target.append(element("h3", `${hypothesis.title} / ${hypothesis.confidence}`), element("p", hypothesis.reasoning), element("p", hypothesis.evidence_group_ids.join(", ")));
-    target.append(element("h3", "Recomendaciones"));
-    const recommendations = element("ol");
-    for (const item of diagnosis.recommendations) recommendations.append(element("li", `${item.priority}. ${item.action}`));
-    target.append(recommendations, element("h3", "Limitaciones"));
-    const limitations = element("ul");
-    for (const limitation of diagnosis.limitations) limitations.append(element("li", limitation));
-    target.append(limitations);
+    fillDetails(byId("report-diagnosis-meta"), [["Proveedor", diagnosis.provider], ["Modelo", diagnosis.model], ["Generado", displayTime(diagnosis.generated_at)], ["Contexto utilizado", diagnosis.used_context ? "Si" : "No"], ["Origen", diagnosis.cached ? "Cache" : "Generacion"]]);
+    const evidence = diagnosis.assessment === "EVIDENCE_FOUND";
+    const summary = element("div", null, `diagnosis-summary ${evidence ? "assessment-evidence" : "assessment-insufficient"}`);
+    const summaryText = element("div");
+    summaryText.append(element("span", evidence ? "Evidencias encontradas" : "Evidencia insuficiente", "pill"), element("p", diagnosis.summary));
+    summary.append(icon(evidence ? "lightbulb" : "info"), summaryText);
+    target.append(summary);
+    if (diagnosis.hypotheses.length) {
+      target.append(element("h3", "Hipotesis"));
+      const grid = element("div", null, "hypothesis-grid");
+      for (const hypothesis of diagnosis.hypotheses) {
+        const level = hypothesis.confidence.toLowerCase();
+        const card = element("article", null, `hypothesis-card confidence-${level}`);
+        const header = element("header");
+        header.append(element("strong", hypothesis.title), element("span", `Confianza ${confidenceNames[hypothesis.confidence] || hypothesis.confidence}`, "pill"));
+        const bar = element("span", null, "confidence-bar");
+        bar.append(element("span"));
+        bar.title = `Confianza ${confidenceNames[hypothesis.confidence] || hypothesis.confidence}`;
+        card.append(header, bar, element("p", hypothesis.reasoning));
+        if (hypothesis.context_only) card.append(element("span", "Basada solo en el contexto aportado", "pill pill-muted"));
+        if (hypothesis.evidence_group_ids.length) card.append(evidenceChips(hypothesis.evidence_group_ids));
+        grid.append(card);
+      }
+      target.append(grid);
+    }
+    if (diagnosis.recommendations.length) {
+      target.append(element("h3", "Recomendaciones"));
+      const recommendations = element("ol", null, "recommendation-list");
+      for (const item of diagnosis.recommendations.slice().sort((first, second) => first.priority - second.priority)) {
+        const entry = element("li");
+        const body = element("div");
+        body.append(element("p", item.action));
+        if (item.related_group_ids.length) body.append(evidenceChips(item.related_group_ids));
+        entry.append(element("span", `P${item.priority}`, "priority-badge"), body);
+        recommendations.append(entry);
+      }
+      target.append(recommendations);
+    }
+    if (diagnosis.limitations.length) {
+      target.append(element("h3", "Limitaciones"));
+      const limitations = element("ul", null, "limitation-list");
+      for (const limitation of diagnosis.limitations) limitations.append(element("li", limitation));
+      target.append(limitations);
+    }
+    refreshIcons();
   }
   byId("follow-up-section").hidden = !diagnosis || status !== "COMPLETED";
   byId("follow-up-submit").disabled = !diagnosis || status !== "COMPLETED" || Boolean(followUpRequest);
@@ -919,6 +1179,7 @@ async function submitDiagnosis() {
   reportRevision += 1;
   reportData = null;
   byId("download").disabled = true;
+  byId("export-report").disabled = true;
   renderDiagnosis(null, "IN_PROGRESS");
   byId("report-diagnosis").setAttribute("aria-busy", "true");
   byId("diagnosis-feedback").textContent = "Consultando al proveedor de IA...";
@@ -932,6 +1193,7 @@ async function submitDiagnosis() {
     renderDiagnosis(result.diagnosis, "COMPLETED");
     if (reportData) { reportData.diagnosis = result.diagnosis; reportData.diagnosis_status = "COMPLETED"; }
     byId("diagnosis-feedback").textContent = result.diagnosis.cached ? "Diagnostico recuperado de cache." : "Diagnostico guardado.";
+    toast(result.diagnosis.cached ? "Diagnostico IA recuperado de cache" : `Diagnostico IA generado con ${result.diagnosis.hypotheses.length} hipotesis`, "info", "sparkles");
   } catch (error) {
     if (!current()) return;
     const state = error.code === "DIAGNOSIS_IN_PROGRESS" ? "IN_PROGRESS" : ["AI_NOT_CONFIGURED", "AI_PROVIDER_UNAVAILABLE", "AI_INVALID_RESPONSE", "AI_TIMEOUT"].includes(error.code) ? "FAILED" : "UNCONFIRMED";
@@ -980,11 +1242,157 @@ async function loadReport() {
     byId("diagnosis-feedback").textContent = "";
     byId("report-status").textContent = "Informe disponible";
     byId("download").disabled = false;
+    byId("export-report").disabled = false;
   } catch (error) {
     if (revision !== reportRevision || id !== activeAnalysisId) return;
     byId("report-status").textContent = "Informe no disponible";
     showAPIError(error);
   } finally { if (revision === reportRevision && id === activeAnalysisId) byId("refresh-report").disabled = false; }
+}
+
+function resetComparison() {
+  compareRevision += 1;
+  compareData = null;
+  compareCandidatesFor = null;
+  byId("compare-baseline").replaceChildren();
+  byId("run-compare").disabled = true;
+  byId("compare-status").textContent = "";
+  byId("compare-result").hidden = true;
+  byId("compare-change").value = "ALL";
+  for (const id of ["compare-summary", "compare-deltas", "compare-rows", "compare-trend", "compare-chart"]) byId(id).replaceChildren();
+}
+
+function signed(value) { return value > 0 ? `+${value}` : String(value); }
+
+async function loadCompareCandidates() {
+  if (!analysisData) return;
+  const id = activeAnalysisId;
+  const revision = ++compareRevision;
+  const select = byId("compare-baseline");
+  select.replaceChildren();
+  byId("run-compare").disabled = true;
+  byId("compare-status").textContent = "Cargando analisis guardados...";
+  try {
+    const data = await api.history({ page_size: 100, sort: "created_at_desc" });
+    if (revision !== compareRevision || id !== activeAnalysisId) return;
+    const application = (analysisData.application || "").toLowerCase();
+    const others = data.items.filter((item) => item.id !== id);
+    const same = others.filter((item) => (item.application || "").toLowerCase() === application);
+    const rest = others.filter((item) => !same.includes(item));
+    for (const [label, items] of [[analysisData.application ? `Misma aplicacion (${analysisData.application})` : "Sin aplicacion", same], ["Otros analisis", rest]]) {
+      if (!items.length) continue;
+      const group = element("optgroup");
+      group.label = label;
+      for (const item of items) {
+        const option = element("option", `${displayTime(item.created_at)} / ${item.application || "Sin aplicacion"} / ${item.filename}`);
+        option.value = item.id;
+        group.append(option);
+      }
+      select.append(group);
+    }
+    // Por defecto, el analisis inmediatamente anterior de la misma aplicacion.
+    const previous = same.find((item) => item.created_at < analysisData.created_at) || same[0] || rest[0];
+    if (previous) select.value = previous.id;
+    compareCandidatesFor = id;
+    byId("run-compare").disabled = !others.length;
+    byId("compare-status").textContent = !others.length ? "No hay otros analisis guardados para comparar" : data.pagination.total > data.items.length ? `Se muestran los ${data.items.length} analisis mas recientes` : "";
+  } catch (error) {
+    if (revision !== compareRevision || id !== activeAnalysisId) return;
+    byId("compare-status").textContent = "No se pudo cargar la lista de analisis";
+    showAPIError(error);
+  }
+}
+
+function renderComparison() {
+  const data = compareData;
+  const summary = byId("compare-summary");
+  summary.replaceChildren();
+  for (const change of Object.keys(changeTotals)) {
+    const card = element("div", null, `change-${change.toLowerCase()}`);
+    card.append(element("span", changeTotals[change]), element("strong", data.summary[change.toLowerCase()]));
+    summary.append(card);
+  }
+  const before = data.baseline;
+  const after = data.current;
+  const delta = (label, key, summaryKey) => [label, `${before[key]} \u2192 ${after[key]} (${signed(data.summary[summaryKey])})`];
+  fillDetails(byId("compare-deltas"), [
+    ["Referencia", `${before.filename} / ${displayTime(before.created_at)}`],
+    ["Actual", `${after.filename} / ${displayTime(after.created_at)}`],
+    delta("Eventos", "total_events", "total_events_delta"),
+    delta("Incidencias", "issue_events", "issue_events_delta"),
+    delta("Errores", "error_count", "error_count_delta"),
+    delta("Avisos", "warning_count", "warning_count_delta"),
+    ["Grupos", `${before.unique_issue_groups} \u2192 ${after.unique_issue_groups}`],
+  ]);
+  const notes = [];
+  renderCompareTrend(data);
+  const changed = data.items.filter((item) => item.delta !== 0).sort((first, second) => Math.abs(second.delta) - Math.abs(first.delta)).slice(0, 8);
+  charts.pairedBars(byId("compare-chart"), changed.map((item) => ({ label: item.normalized_message, before: item.baseline_occurrences, after: item.current_occurrences, delta: item.delta, className: `change-${item.change.toLowerCase()}` })));
+  if (!changed.length) byId("compare-chart").replaceChildren(element("p", "Ninguna incidencia ha variado", "no-matches"));
+  if (!data.same_format) notes.push(`Formatos distintos (${formatNames[before.format] || before.format} frente a ${formatNames[after.format] || after.format}): las huellas no pueden coincidir y todas las incidencias aparecen como nuevas o resueltas.`);
+  if (!data.same_application) notes.push("Los analisis pertenecen a aplicaciones distintas.");
+  byId("compare-mismatch").textContent = notes.join(" ");
+  byId("compare-mismatch").hidden = !notes.length;
+  const filter = byId("compare-change").value;
+  const items = data.items.filter((item) => filter === "ALL" || item.change === filter);
+  byId("compare-rows").replaceChildren();
+  for (const item of items) {
+    const row = element("tr");
+    const change = element("td");
+    change.append(element("span", changeNames[item.change], `change-badge change-${item.change.toLowerCase()}`));
+    const level = element("td");
+    level.append(element("span", item.severity, `level-badge level-${item.severity.toLowerCase()}`));
+    const pattern = element("td", item.normalized_message);
+    pattern.title = [item.exception_type, item.logger, item.fingerprint].filter(Boolean).join(" / ");
+    row.append(change, level, pattern, element("td", item.baseline_occurrences, "numeric-cell"), element("td", item.current_occurrences, "numeric-cell"), element("td", signed(item.delta), "numeric-cell"));
+    byId("compare-rows").append(row);
+  }
+  byId("compare-table").hidden = !items.length;
+  byId("compare-empty").hidden = Boolean(items.length);
+  byId("compare-truncated").hidden = !data.items_truncated;
+  byId("compare-truncated").textContent = `Se muestran ${data.items.length} de ${data.items_total} incidencias comparadas; el resumen incluye todas.`;
+  byId("compare-result").hidden = false;
+}
+
+function renderCompareTrend(data) {
+  const summary = data.summary;
+  const trend = charts.comparisonTrend(summary);
+  const worse = summary.new + summary.increased;
+  const better = summary.resolved + summary.decreased;
+  const details = {
+    WORSE: ["trending-up", "Empeora", `${worse} incidencias nuevas o al alza frente a ${better} resueltas o a la baja.`],
+    BETTER: ["trending-down", "Mejora", `${better} incidencias resueltas o a la baja frente a ${worse} nuevas o al alza.`],
+    STABLE: ["move-right", "Estable", "Las incidencias que empeoran y mejoran se compensan."],
+  }[trend];
+  const banner = byId("compare-trend");
+  banner.className = `compare-trend trend-${trend.toLowerCase()}`;
+  const text = element("div");
+  text.append(element("strong", details[1]), element("span", `${details[2]} Errores: ${data.baseline.error_count} \u2192 ${data.current.error_count} (${signed(summary.error_count_delta)}).`));
+  banner.replaceChildren(icon(details[0]), text);
+  refreshIcons();
+}
+
+async function runComparison(event) {
+  if (event) event.preventDefault();
+  const baselineId = byId("compare-baseline").value;
+  if (!analysisData || !baselineId) return;
+  const id = activeAnalysisId;
+  const revision = ++compareRevision;
+  compareData = null;
+  byId("compare-result").hidden = true;
+  byId("run-compare").disabled = true;
+  byId("compare-status").textContent = "Comparando...";
+  try {
+    const data = await api.compare(id, baselineId);
+    if (revision !== compareRevision || id !== activeAnalysisId) return;
+    compareData = data;
+    renderComparison();
+    byId("compare-status").textContent = "";
+  } catch (error) {
+    if (revision !== compareRevision || id !== activeAnalysisId) return;
+    byId("compare-status").textContent = "Comparacion no disponible";
+    showAPIError(error);
+  } finally { if (revision === compareRevision && id === activeAnalysisId) byId("run-compare").disabled = false; }
 }
 
 function confirmDelete(item) {
@@ -1007,6 +1415,7 @@ async function deleteSelected() {
     if (activeAnalysisId === item.id) { clearResults(); byId("intake-section").hidden = false; saveLocked = false; updateUploadButtons(); }
     byId("delete-dialog").close();
     pendingDelete = null;
+    toast(`Analisis eliminado: ${item.filename}`, "warn", "trash-2");
     selectWorkspace("history");
     clearError();
     await loadHistory();
@@ -1041,7 +1450,7 @@ function newAnalysis() {
 }
 
 for (const tab of document.querySelectorAll("[data-workspace]")) {
-  tab.addEventListener("click", () => { selectWorkspace(tab.dataset.workspace); clearError(); if (tab.dataset.workspace === "history") loadHistory(); if (tab.dataset.workspace === "library") loadLibrary(); });
+  tab.addEventListener("click", () => { selectWorkspace(tab.dataset.workspace); clearError(); if (tab.dataset.workspace === "dashboard") loadDashboard(); if (tab.dataset.workspace === "history") loadHistory(); if (tab.dataset.workspace === "library") loadLibrary(); });
   tab.addEventListener("keydown", (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -1055,11 +1464,16 @@ for (const tab of document.querySelectorAll("[data-workspace]")) {
 byId("history-filters").addEventListener("submit", (event) => { event.preventDefault(); clearError(); historyPage = 1; loadHistory(); });
 byId("reset-history").addEventListener("click", () => { byId("history-filters").reset(); clearError(); historyPage = 1; loadHistory(); });
 byId("refresh-history").addEventListener("click", () => { clearError(); loadHistory(); });
+byId("refresh-dashboard").addEventListener("click", () => { clearError(); loadDashboard(); });
+byId("dashboard-start").addEventListener("click", newAnalysis);
 byId("history-previous").addEventListener("click", () => { historyPage -= 1; loadHistory(); });
 byId("history-next").addEventListener("click", () => { historyPage += 1; loadHistory(); });
 byId("reload-analysis").addEventListener("click", () => { if (activeAnalysisId) openAnalysis(activeAnalysisId); });
 byId("retry-issues").addEventListener("click", () => { clearError(); loadIssues(); });
 byId("refresh-report").addEventListener("click", () => { if (!diagnosisRequest) { clearError(); loadReport(); } });
+byId("compare-form").addEventListener("submit", (event) => { clearError(); runComparison(event); });
+byId("compare-change").addEventListener("change", () => { if (compareData) renderComparison(); });
+byId("refresh-compare-candidates").addEventListener("click", () => { clearError(); loadCompareCandidates(); });
 byId("follow-up-form").addEventListener("submit", submitFollowUp);
 byId("clear-follow-up").addEventListener("click", () => clearFollowUp(true));
 byId("diagnose-analysis").addEventListener("click", () => prepareDiagnosis());
@@ -1072,6 +1486,8 @@ byId("confirm-delete").addEventListener("click", deleteSelected);
 for (const id of ["close-delete", "cancel-delete"]) byId(id).addEventListener("click", () => { if (!deleting) { pendingDelete = null; byId("delete-dialog").close(); } });
 byId("delete-dialog").addEventListener("cancel", (event) => { if (deleting) event.preventDefault(); else pendingDelete = null; });
 byId("new-analysis").addEventListener("click", newAnalysis);
+byId("theme-toggle").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 configureGroupControls(false);
 refreshIcons();
 
@@ -1126,6 +1542,7 @@ function showSession(session) {
   byId("auth-modes").hidden = access;
   byId("auth-form").hidden = access;
   if (session.user) refreshSavedResources();
+  if (access) { selectWorkspace("dashboard"); loadDashboard(); }
   if (!access) byId("auth-username").focus();
 }
 

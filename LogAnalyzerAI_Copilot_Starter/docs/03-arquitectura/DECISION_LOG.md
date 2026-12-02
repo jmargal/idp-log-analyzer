@@ -2,6 +2,62 @@
 
 Se conservarán los documentos originales como normas de alcance. Este archivo registra decisiones de **implementación** o discrepancias que surjan mientras Copilot crea código. Ningún agente tiene permiso para convertir una propuesta unilateral en cambio de contrato público.
 
+## ADR-043 - Comparación Entre Análisis Guardados
+
+- **Estado:** autorizada e implementada por petición expresa del propietario
+  (2026-12-01), primera ampliación propuesta tras el cierre del MVP.
+- **Contexto:** cada análisis se consulta de forma aislada; no había forma de ver
+  qué incidencias aparecen, crecen, bajan o desaparecen entre dos ejecuciones de
+  la misma aplicación (prioridad media en §5.3 de la especificación funcional).
+- **Decisión:** añadir
+  `GET /api/v1/analyses/{analysis_id}/compare?baseline_id={uuid}`. El análisis de
+  la ruta es el actual y `baseline_id` la referencia. El servicio
+  `app/services/comparison.py` carga ambos snapshots con el gateway del usuario y
+  empareja grupos por `fingerprint.value` (C3). Cada huella se clasifica como
+  `NEW` (solo actual), `RESOLVED` (solo referencia), `INCREASED`, `DECREASED` o
+  `UNCHANGED` según ocurrencias. Se devuelven resúmenes de ambos análisis,
+  conteos por categoría, diferencias de eventos/incidencias/errores/avisos y
+  hasta200 elementos ordenados de forma estable.
+- **Semántica:** la huella incluye formato, severidad, mensaje normalizado,
+  excepción, logger y datos HTTP. Un cambio de severidad o de formato produce una
+  pareja NEW/RESOLVED; `same_format` y `same_application` lo hacen visible. Las
+  ocurrencias son absolutas, no tasas: el cliente ve también la variación del
+  total de eventos para interpretarlas.
+- **Impacto:** sin cambios de SQL, migraciones, C1-C6, DTOs existentes, caché IA
+  ni exportaciones. Ruta GET de solo lectura, nuevo DTO y pestaña **Comparar** en
+  el frontal. Con cuentas activas, cualquiera de los dos IDs ajenos responde404
+  sin revelar su existencia.
+- **Alternativas:** comparar por texto del mensaje (descartada: duplicaría la
+  lógica de agrupación y sería menos estable); persistir comparaciones
+  (descartada: se calculan al vuelo desde datos ya guardados); paginar elementos
+  (aplazada: el límite200 con resumen completo basta para el uso local).
+- **Límites:** solo compara grupos guardados, no eventos; versiones de huella
+  futuras distintas a1.0 no serían comparables sin una regla explícita.
+
+## ADR-042 - Exportación Selectiva De Informes
+
+- **Estado:** autorizada e implementada por petición expresa del propietario
+  (2026-11-18).
+- **Contexto:** el frontal solo podía descargar el informe como JSON y el backend
+  carecía de una representación HTML, PDF o CSV para entrega y lectura offline.
+- **Decisión:** añadir
+  `GET /api/v1/analyses/{analysis_id}/report/export?format=html|csv|pdf`.
+  La operación carga el informe guardado, aplica las mismas reglas de propiedad
+  y devuelve un archivo adjunto con `Cache-Control: no-store`. HTML escapa todo
+  texto, CSV mitiga fórmulas de hoja de cálculo mediante comillas y PDF se genera
+  con ReportLab. No se reprocesa el log ni se solicita IA.
+- **Datos:** se exportan estadísticas, advertencias, hasta50 incidencias del
+  informe guardado y el diagnóstico IA completo cuando existe. `issues_truncated`
+  conserva explícita la limitación. No se incluye el archivo original, eventos
+  crudos ni Markdown completo.
+- **Dependencia:** ReportLab es una dependencia de ejecución acotada para PDF;
+  `types-reportlab` se añade únicamente al entorno de desarrollo.
+- **Impacto:** no cambia SQL, DTO JSON, caché/force ni estados. Añade una ruta GET
+  de lectura y controles de formato en el frontal; JSON previo se conserva.
+- **Límites:** PDF/HTML son representación legible, no firma ni certificación;
+  un diagnóstico sigue siendo una hipótesis del modelo. CSV conserva estructura
+  tabular amplia y debe abrirse únicamente como datos.
+
 ## ADR-041 - Preguntas Efimeras Sobre El Diagnostico
 
 - **Estado:** autorizada e implementada por solicitud expresa del propietario (2026-11-12). La evidencia de pruebas/gates se completa en TASK_BOARD; no hay llamadas reales a proveedores ni cambios sobre datos personales.

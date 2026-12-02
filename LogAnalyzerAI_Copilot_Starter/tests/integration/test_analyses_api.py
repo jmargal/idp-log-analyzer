@@ -143,7 +143,8 @@ def test_local_diagnosis_rejects_foreign_origin_before_generation_and_cache(
         assert denied.status_code == 422 and denied.json()["error"]["code"] == "INVALID_FIELD"
     assert not calls
     assert diagnosis_client.get(location).json()["diagnosis"]["status"] == "NOT_REQUESTED"
-    assert diagnosis_client.post(location + "/diagnose").status_code == 200
+    diagnosed = diagnosis_client.post(location + "/diagnose")
+    assert diagnosed.status_code == 200
     assert len(calls) == 1
     for force in (False, True):
         assert (
@@ -320,7 +321,8 @@ def test_follow_up_requires_completed_diagnosis_and_does_not_persist_conversatio
     assert before_diagnosis.json()["error"]["code"] == "DIAGNOSIS_REQUIRED"
     assert not calls
 
-    assert diagnosis_client.post(location + "/diagnose").status_code == 200
+    diagnosed = diagnosis_client.post(location + "/diagnose")
+    assert diagnosed.status_code == 200
     result = diagnosis_client.post(
         location + "/follow-up",
         json={
@@ -344,6 +346,215 @@ def test_follow_up_requires_completed_diagnosis_and_does_not_persist_conversatio
         assert len(diagnosis_rows) == 1
         assert "¿Qué indica el informe?" not in str(diagnosis_rows)
         assert "Aclara el resultado." not in str(diagnosis_rows)
+
+
+@pytest.mark.parametrize(
+    ("format_name", "content_type", "signature"),
+    [
+        ("html", "text/html; charset=utf-8", b"<!doctype html>"),
+        ("csv", "text/csv; charset=utf-8", b"\xef\xbb\xbfseccion"),
+        ("pdf", "application/pdf", b"%PDF-"),
+    ],
+)
+def test_report_export_formats_include_stored_diagnosis_without_ai_call(
+    diagnosis_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    format_name: str,
+    content_type: str,
+    signature: bytes,
+) -> None:
+    original = FakeAIProvider.diagnose
+    calls = 0
+
+    async def counted(provider: FakeAIProvider, request: DiagnosisRequest) -> DiagnosisContent:
+        nonlocal calls
+        calls += 1
+        return await original(provider, request)
+
+    monkeypatch.setattr(FakeAIProvider, "diagnose", counted)
+    created = diagnosis_client.post(BASE, files={"log_file": ("demo.jsonl", LOG)})
+    location = created.headers["Location"]
+    diagnosed = diagnosis_client.post(location + "/diagnose")
+    assert diagnosed.status_code == 200
+    response = diagnosis_client.get(location + f"/report/export?format={format_name}")
+
+    assert response.status_code == 200
+    assert response.headers["Content-Type"] == content_type
+    expected_filename = (
+        f"informe-demo-{diagnosed.json()['diagnosis']['generated_at'][:10]}.{format_name}"
+    )
+    assert response.headers["Content-Disposition"] == (
+        f'attachment; filename="{expected_filename}"'
+    )
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.content.startswith(signature)
+    if format_name == "html":
+        assert b"Informe de an" in response.content
+        assert diagnosed.json()["diagnosis"]["summary"].encode() in response.content
+        assert b"Datos completos del informe" not in response.content
+        assert str(created.json()["id"]).encode() not in response.content
+        assert b"<script" not in response.content.lower()
+    if format_name == "csv":
+        assert b"informe_completo" not in response.content
+        assert str(created.json()["id"]).encode() not in response.content
+    assert calls == 1
+
+
+def test_report_export_rejects_unknown_format(diagnosis_client: TestClient) -> None:
+    created = diagnosis_client.post(BASE, files={"log_file": ("demo.jsonl", LOG)})
+    response = diagnosis_client.get(created.headers["Location"] + "/report/export?format=unknown")
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_FIELD"
+
+
+def _jsonl(*entries: tuple[str, str, int]) -> bytes:
+    lines = [json.dumps({"level": "INFO", "message": "Arranque del servicio"})]
+    for level, message, repetitions in entries:
+        lines += [json.dumps({"level": level, "message": message})] * repetitions
+    return ("\n".join(lines) + "\n").encode()
+
+
+def _saved(client: TestClient, content: bytes, application: str | None = "pedidos") -> str:
+    data = {} if application is None else {"application": application}
+    created = client.post(BASE, files={"log_file": ("demo.jsonl", content)}, data=data)
+    assert created.status_code == 201
+    return str(created.json()["id"])
+
+
+def test_compare_classifies_groups_by_fingerprint_without_ai(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def forbidden(*args: object) -> Never:
+        raise AssertionError("Comparar no puede invocar IA.")
+
+    monkeypatch.setattr(FakeAIProvider, "diagnose", forbidden)
+    baseline = _saved(
+        api_client,
+        _jsonl(
+            ("ERROR", "Fallo de conexion con la base", 2),
+            ("WARN", "Cola casi llena", 3),
+            ("ERROR", "Tiempo agotado en pagos", 1),
+            ("CRITICAL", "Disco lleno", 1),
+        ),
+    )
+    current = _saved(
+        api_client,
+        _jsonl(
+            ("ERROR", "Fallo de conexion con la base", 2),
+            ("WARN", "Cola casi llena", 1),
+            ("ERROR", "Tiempo agotado en pagos", 4),
+            ("CRITICAL", "Certificado caducado", 1),
+        ),
+        application="PEDIDOS",
+    )
+
+    response = api_client.get(f"{BASE}/{current}/compare", params={"baseline_id": baseline})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["baseline"]["id"] == baseline and body["current"]["id"] == current
+    assert body["same_format"] is True and body["same_application"] is True
+    assert body["summary"] == {
+        "new": 1,
+        "increased": 1,
+        "decreased": 1,
+        "resolved": 1,
+        "unchanged": 1,
+        "total_events_delta": 1,
+        "issue_events_delta": 1,
+        "error_count_delta": 3,
+        "warning_count_delta": -2,
+    }
+    assert body["items_total"] == 5 and body["items_truncated"] is False
+    rows = [
+        (
+            item["change"],
+            item["normalized_message"],
+            item["baseline_occurrences"],
+            item["current_occurrences"],
+            item["delta"],
+        )
+        for item in body["items"]
+    ]
+    assert rows == [
+        ("NEW", "Certificado caducado", 0, 1, 1),
+        ("INCREASED", "Tiempo agotado en pagos", 1, 4, 3),
+        ("DECREASED", "Cola casi llena", 3, 1, -2),
+        ("RESOLVED", "Disco lleno", 1, 0, -1),
+        ("UNCHANGED", "Fallo de conexion con la base", 2, 2, 0),
+    ]
+    new, *_, resolved, unchanged = body["items"]
+    assert new["baseline_group_id"] is None and new["current_group_id"]
+    assert resolved["current_group_id"] is None and resolved["baseline_group_id"]
+    current_ids = {
+        item["id"] for item in api_client.get(f"{BASE}/{current}/issues").json()["items"]
+    }
+    assert unchanged["current_group_id"] in current_ids
+    assert unchanged["baseline_group_id"] not in current_ids
+    reverse = api_client.get(f"{BASE}/{baseline}/compare", params={"baseline_id": current}).json()
+    assert reverse["summary"]["new"] == 1 and reverse["summary"]["resolved"] == 1
+    assert reverse["summary"]["increased"] == 1 and reverse["summary"]["decreased"] == 1
+
+
+def test_compare_flags_different_format_and_application(api_client: TestClient) -> None:
+    spring = (Path(__file__).parents[1] / "fixtures" / "spring_simple.log").read_bytes()
+    created = api_client.post(BASE, files={"log_file": ("spring.log", spring)})
+    assert created.status_code == 201
+    current = _saved(api_client, _jsonl(("ERROR", "Fallo del servicio", 1)), application=None)
+
+    body = api_client.get(
+        f"{BASE}/{current}/compare", params={"baseline_id": created.json()["id"]}
+    ).json()
+
+    assert body["same_format"] is False
+    assert body["baseline"]["format"] == "SPRING_BOOT" and body["current"]["format"] == "JSON_LINES"
+    assert body["summary"]["unchanged"] == 0
+    assert body["summary"]["new"] == 1
+    assert body["summary"]["resolved"] == created.json()["statistics"]["unique_issue_groups"]
+    other_app = _saved(api_client, _jsonl(("ERROR", "Fallo del servicio", 1)), "facturas")
+    mixed = api_client.get(f"{BASE}/{other_app}/compare", params={"baseline_id": current}).json()
+    assert mixed["same_application"] is False and mixed["summary"]["unchanged"] == 1
+
+
+def test_compare_truncates_items_but_keeps_complete_summary(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.services.comparison.MAX_COMPARISON_ITEMS", 2)
+    baseline = _saved(api_client, _jsonl(("WARN", "Aviso uno", 1), ("WARN", "Aviso dos", 1)))
+    current = _saved(api_client, _jsonl(("ERROR", "Error tres", 1), ("WARN", "Aviso uno", 1)))
+
+    body = api_client.get(f"{BASE}/{current}/compare", params={"baseline_id": baseline}).json()
+
+    assert body["items_total"] == 3 and body["items_truncated"] is True
+    assert [item["change"] for item in body["items"]] == ["NEW", "RESOLVED"]
+    assert body["summary"]["unchanged"] == 1
+
+
+@pytest.mark.parametrize(
+    ("baseline_id", "status", "code"),
+    [
+        ("same", 422, "INVALID_FIELD"),
+        (str(uuid4()), 404, "ANALYSIS_NOT_FOUND"),
+        ("no-es-uuid", 422, "INVALID_ANALYSIS_ID"),
+        (None, 422, "INVALID_ANALYSIS_ID"),
+    ],
+)
+def test_compare_rejects_invalid_or_unknown_baseline(
+    api_client: TestClient, baseline_id: str | None, status: int, code: str
+) -> None:
+    current = _saved(api_client, LOG)
+    params = (
+        {}
+        if baseline_id is None
+        else {"baseline_id": current if baseline_id == "same" else baseline_id}
+    )
+
+    response = api_client.get(f"{BASE}/{current}/compare", params=params)
+
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+    unknown = api_client.get(f"{BASE}/{uuid4()}/compare", params={"baseline_id": current})
+    assert unknown.status_code == 404
 
 
 def test_follow_up_openapi_has_bounded_explicit_request(api_client: TestClient) -> None:
@@ -1466,6 +1677,8 @@ def test_openapi_preserves_analysis_operations_and_adds_adr027_adr041(
         BASE + "/{analysis_id}": {"get", "delete"},
         BASE + "/{analysis_id}/issues": {"get"},
         BASE + "/{analysis_id}/report": {"get"},
+        BASE + "/{analysis_id}/report/export": {"get"},
+        BASE + "/{analysis_id}/compare": {"get"},
         BASE + "/{analysis_id}/diagnose": {"post"},
         BASE + "/{analysis_id}/follow-up": {"post"},
         "/api/v1/auth/session": {"get"},

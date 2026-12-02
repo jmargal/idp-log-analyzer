@@ -127,6 +127,7 @@ def test_authentication_protects_every_analysis_operation(account_client: TestCl
         f"/api/v1/analyses/{identifier}",
         f"/api/v1/analyses/{identifier}/issues",
         f"/api/v1/analyses/{identifier}/report",
+        f"/api/v1/analyses/{identifier}/compare?baseline_id={identifier}",
     ]:
         assert account_client.get(path).status_code == 401
     assert account_client.delete(f"/api/v1/analyses/{identifier}").status_code == 401
@@ -244,6 +245,32 @@ def test_follow_up_enforces_csrf_and_analysis_ownership(
     )
     assert foreign.status_code == 404
     assert foreign.json()["error"]["code"] == "ANALYSIS_NOT_FOUND"
+
+
+def test_compare_hides_analyses_from_other_accounts(account_client: TestClient) -> None:
+    content = b'{"level":"ERROR","message":"Fallo sintetico"}\n'
+    first = register(account_client, "primero")
+    foreign = account_client.post(
+        "/api/v1/analyses", files={"log_file": ("demo.jsonl", content)}, headers=first
+    ).json()["id"]
+    second = register(account_client, "segundo")
+    own = [
+        account_client.post(
+            "/api/v1/analyses", files={"log_file": ("demo.jsonl", content)}, headers=second
+        ).json()["id"]
+        for _ in range(2)
+    ]
+    for current, baseline in ((own[0], foreign), (foreign, own[0])):
+        denied = account_client.get(
+            f"/api/v1/analyses/{current}/compare", params={"baseline_id": baseline}
+        )
+        assert denied.status_code == 404
+        assert denied.json()["error"]["code"] == "ANALYSIS_NOT_FOUND"
+        assert foreign not in denied.text
+    allowed = account_client.get(
+        f"/api/v1/analyses/{own[1]}/compare", params={"baseline_id": own[0]}
+    )
+    assert allowed.status_code == 200 and allowed.json()["summary"]["unchanged"] == 1
 
 
 def test_csrf_logout_and_revocation(account_client: TestClient) -> None:

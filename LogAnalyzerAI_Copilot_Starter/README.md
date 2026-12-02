@@ -8,7 +8,13 @@ Si no hay un perfil especifico plausible, usa `GENERIC` (Texto generico): un reg
 
 Se mantienen archivos `.log`, `.txt` y `.jsonl`, UTF-8/BOM hasta 2 MiB; binarios, archivos vacios y limites excedidos siguen rechazados. El parser generico no equivale a soporte semantico de todos los formatos. Para guardar GENERIC se necesita `0003_generic_format`; arrancar no migra la base. [Procedimiento y limites](docs/07-operacion/LOCAL_SETUP_AND_RUN.md#formatos-de-texto-fmt01--adr-037). La base local se ha actualizado con autorizacion expresa, copia verificada y conservacion de datos comprobada; cuentas siguen desactivadas. FMT01:1636 pruebas sin fallos, Ruff/formato/mypy105 y navegador correctos.
 
-> **Estado actual:** M2/M3 completos y gate M4 offline verificado tras T29, mas FMT01/ADR-037 y T30 completadas: ocho operaciones HTTP de análisis con diagnóstico explícito y preguntas efímeras ADR-041 desde el frontal. T31 auditada y sus cuatro hallazgos corregidos en SEC01/ADR-038; no es aprobación general de seguridad. Siguen T32 (OpenAPI/SQL) y T33 (documentación final); M5/T34 no cerrados. Generación real de Gemini aplazada (AI03, último HTTP503); ACC02 sigue bloqueada para activar cuentas/asignar historial. Solo la actualización de esquema FMT01 ha sido autorizada y aplicada.
+> **Estado actual:** MVP local y gates M0–M5 completados. Hay ocho operaciones
+> HTTP de análisis, frontend, cuentas/bibliotecas opcionales y consola gráfica de
+> calidad. T31/SEC01 y T32/T33 están cerradas; T34 verificó1748 pruebas,96 %
+> de cobertura, Ruff/formato/mypy, OpenAPI, Alembic y FK. Esto no es aprobación
+> general de seguridad ni producción. Generación real de Gemini sigue aplazada
+> (AI03). ACC02 está completada: la cuenta privada existente está activada y los
+> 17 análisis históricos pertenecen a `admin`.
 
 **T31/SEC01:** corregidos los cuatro hallazgos: saneador1.1 para patrones Google/etiquetas/URL key; Host explicito con `ALLOWED_HOSTS`; Origin de escrituras protegido tambien sin cuentas; access log sin query/fragmento y detalle HTTP silenciado. Regresion completa1704 sin fallos y gates Ruff/formato/mypy correctos, sin Gemini ni historial privado. [Informe y remediacion](docs/06-seguridad/AUDITORIA_T31_SEGURIDAD_PRIVACIDAD.md#remediacion-sec01-posterior-a-la-auditoria). **Reiniciar el backend para cargar las correcciones**; no se han cambiado procesos ni saneado datos/backups anteriores. CLI local sin Origin sigue admitida; con cuentas permanecen origen/CSRF. [Configuracion y limites](docs/07-operacion/CONFIGURATION_SPEC.md). La redaccion sigue siendo heuristica; localhost/CORS no son autenticacion ni autorizan despliegue publico.
 
@@ -49,6 +55,50 @@ npm start
 ```
 
 Abre <http://127.0.0.1:5173/>. Pulsa **Seleccionar archivo**, elige un log de `examples`, conserva **Detección automática** y pulsa **Analizar y guardar**. Necesita la base inicializada según la sección de persistencia; arrancar la API no crea el esquema. **Historial** permite filtrar, abrir y eliminar análisis; el resultado incluye incidencias, estadísticas, contexto e informe descargable. **Previsualizar** mantiene el recorrido sin guardado descrito a continuación.
+
+### Datos de demostración
+
+[tools/seed_demo.py](tools/seed_demo.py) genera 16 ejecuciones sintéticas y
+deterministas de cuatro aplicaciones ficticias (Spring Boot, JSON Lines, Nginx y
+Python) a lo largo de cinco días: sus incidencias aparecen, crecen, bajan y se
+resuelven, de modo que el panel, los gráficos y la comparación tienen contenido.
+La última ejecución de `tienda-pedidos` incluye un contexto Markdown para el
+diagnóstico IA. No solicita diagnósticos ni usa datos reales.
+
+Para no mezclarla con tus análisis, usa una base de demostración propia. Con la
+API detenida:
+
+```powershell
+cd C:\idp\LogAnalyzerAI_Copilot_Starter
+$env:DATABASE_URL = "sqlite:///./data/demo.db"
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+En otra terminal, con la API arrancada:
+
+```powershell
+.\.venv\Scripts\python.exe tools\seed_demo.py
+```
+
+Si la API tiene `AUTH_ENABLED=true`, añade `--username <cuenta>`: el script pide
+la contraseña por consola y no la guarda. En una base de demostración nueva esa
+cuenta aún no existe: créala antes desde **Crear cuenta** o arranca la API de la
+demo con `$env:AUTH_ENABLED = "false"` en la misma terminal. `--write-dir examples\demo --no-upload`
+solo escribe los logs, por ejemplo para subir uno en directo. La variable
+`DATABASE_URL` solo afecta a esa terminal; ciérrala o elimínala para volver a la
+base habitual. La clave y el proveedor de IA siguen leyéndose del `.env` privado.
+
+La consola separada de pruebas y rendimiento se instala con las dependencias `dev`
+del backend y se inicia en una tercera terminal:
+
+```powershell
+cd C:\idp\LogAnalyzerAI_Quality
+npm start
+```
+
+Abre <http://127.0.0.1:5174/>. Muestra pruebas, lint/tipos, cobertura por módulos
+y benchmark local con gráficos. Consulta su [README](../LogAnalyzerAI_Quality/README.md).
 
 Empieza con [examples/spring_boot.log](examples/spring_boot.log): devuelve **6 líneas, 4 eventos y 2 incidencias WARN/ERROR/CRITICAL**. El botón de detalle de cada fila muestra sus campos y mensaje; puedes filtrar por nivel y buscar por texto. El [JSONL parcial](examples/json_lines_partial.jsonl) devuelve **2 eventos y una línea no interpretada**.
 
@@ -244,9 +294,10 @@ El propietario de streams usa `read_limited` antes de llamar y cierra sus tempor
 
 El cierre T18 completó M2 sin HTTP. M3 añade la exposición siguiente y UI04 la conecta al frontal; la preview sigue sin guardar.
 
-## API HTTP sin IA (M3)
+## API HTTP y diagnóstico
 
-Sobre una base previamente migrada, Swagger permite probar las seis operaciones de T19–T23:
+Sobre una base previamente migrada, Swagger permite probar las nueve operaciones
+de análisis:
 
 | Método | Ruta | Resultado |
 | --- | --- | --- |
@@ -255,7 +306,25 @@ Sobre una base previamente migrada, Swagger permite probar las seis operaciones 
 | GET | `/api/v1/analyses/{analysis_id}` | Detalle, estadísticas y estado de diagnóstico |
 | GET | `/api/v1/analyses/{analysis_id}/issues` | Grupos, hasta tres muestras saneadas, filtros/páginas |
 | GET | `/api/v1/analyses/{analysis_id}/report` | Datos guardados y hasta 50 grupos por frecuencia |
+| GET | `/api/v1/analyses/{analysis_id}/compare?baseline_id=...` | Incidencias nuevas, al alza, a la baja, resueltas y estables frente a otro análisis |
+| POST | `/api/v1/analyses/{analysis_id}/diagnose?force=false` | Diagnóstico explícito; puede usar caché |
+| POST | `/api/v1/analyses/{analysis_id}/follow-up` | Pregunta efímera sobre un diagnóstico completado |
 | DELETE | `/api/v1/analyses/{analysis_id}` | Borrado físico/cascada, `204` sin cuerpo |
+
+La comparación (ADR-043) empareja los grupos de ambos análisis por su huella
+determinista C3. El análisis de la ruta es el actual y `baseline_id` el de
+referencia; devuelve los dos resúmenes, las diferencias de eventos, incidencias,
+errores y avisos, y hasta 200 grupos clasificados como `NEW`, `INCREASED`,
+`DECREASED`, `RESOLVED` o `UNCHANGED` (el resumen siempre cuenta todos). La huella
+incluye formato y severidad, así que dos formatos distintos no comparten grupos;
+`same_format` y `same_application` lo indican. Solo lee datos guardados: no
+reprocesa logs ni llama a IA y, con cuentas activas, un ID ajeno responde `404`.
+
+La lectura del informe puede exportarse sin reprocesar ni llamar a IA mediante
+`GET /api/v1/analyses/{analysis_id}/report/export?format=html`, `csv` o `pdf`.
+El frontal ofrece un selector entre esos formatos. HTML escapa el contenido,
+CSV contiene datos tabulares protegidos frente a fórmulas y PDF se genera con
+ReportLab; los tres conservan el diagnóstico guardado cuando existe.
 
 Desde la raíz, con la API activa y una base **nueva inicializada expresamente** mediante Alembic:
 
@@ -263,17 +332,31 @@ Desde la raíz, con la API activa y una base **nueva inicializada expresamente**
 curl.exe -i -F "log_file=@examples/spring_boot.log" -F "application=demo" http://127.0.0.1:8000/api/v1/analyses
 ```
 
-Usa el `id` devuelto en Swagger para detalle, incidencias, reporte y DELETE. El POST admite también `context_file` Markdown y `format`. Los DTOs de [app/schemas/analyses.py](app/schemas/analyses.py) excluyen eventos, Markdown completo, versiones internas e IDs de muestras. El hash original solo aparece donde exige el detalle contractual.
+Usa el `id` devuelto para las demás operaciones; el recorrido completo con
+PowerShell/curl está en [operación local](docs/07-operacion/LOCAL_SETUP_AND_RUN.md#recorrido-http-completo).
+El POST admite también `context_file` Markdown y `format`. Los DTOs de
+[app/schemas/analyses.py](app/schemas/analyses.py) excluyen eventos, Markdown
+completo, versiones internas e IDs de muestras. El hash original solo aparece
+donde exige el detalle contractual.
 
 UUID v4 canónico; `page>=1`, `page_size` de 1–100, desempate por ID y página fuera de rango vacía `200`, incluso para números muy grandes. Aplicación/excepción exactas sin distinguir mayúsculas; filtros de fecha inclusivos con zona. Errores específicos y homogéneos sin eco de valores. Respuestas v1 no-store, CORS explícito sin credenciales y `Location` expuesta al frontal autorizado.
 
-Sin diagnóstico: detalle con estado `NOT_REQUESTED`; reporte con `diagnosis_status=NOT_REQUESTED` y `diagnosis=null`. Si hay una fila de diagnóstico guardada, se consulta sin IA; resultado completo solo en reporte, marcado como caché. DELETE rechaza `IN_PROGRESS` con `409` dentro de su transacción; segunda eliminación `404`. La generación, bloqueo/actualización y caché/force de IA siguen para M4.
+Sin diagnóstico: detalle con estado `NOT_REQUESTED`; reporte con
+`diagnosis_status=NOT_REQUESTED` y `diagnosis=null`. Si hay una fila guardada,
+se consulta sin IA; el resultado completo aparece solo en el reporte.
+DELETE rechaza `IN_PROGRESS` con `409`; una segunda eliminación devuelve `404`.
+Las cuentas añaden cinco rutas `/auth` y nueve de bibliotecas privadas;
+con `AUTH_ENABLED=false` no hay aislamiento entre usuarios.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/integration/test_analyses_api.py tests/contract/test_analysis_dtos.py -q
 ```
 
-**77 pruebas nuevas** (74 HTTP y 3 DTO); integración conjunta con preview/repositorio: **169 pasan**. Regresión M3: **1308 pruebas, 0 fallos/errores/omitidos, 55.228 s**. Ruff limpio, formato y mypy estricto sobre **78 archivos**, incluidas migraciones. Windows/Python 3.12; aviso Starlette/TestClient conocido. No se modificaron bases personales, dependencias ni frontend. Guía de inicialización y recorrido completo en [operación local](docs/07-operacion/LOCAL_SETUP_AND_RUN.md). Posteriormente T24 fija C5 (ADR-028) y T25 prepara evidencias/prompt/fake (ADR-029); sigue T26, adaptador real.
+La última regresión completa realizada durante el arranque de T33 supera
+**1748 pruebas**, con **96 % de cobertura**, Ruff/formato limpios y mypy sin
+errores en 107 archivos. La guía canónica de instalación, variables, respaldo,
+verificación y ejemplos HTTP está en
+[operación local](docs/07-operacion/LOCAL_SETUP_AND_RUN.md).
 
 ## Qué se incluye y por qué
 
@@ -290,7 +373,7 @@ Sin diagnóstico: detalle con estado `NOT_REQUESTED`; reporte con `diagnosis_sta
 | `.github/agents/` | Roles especializados para planificar, ejecutar y revisar | Según rol |
 | `.github/prompts/` | Atajos **solo Local harness** de VS Code | Opcional |
 | `docs/01-funcional/` | Qué debe hacer el sistema, RB-001… | Normativa funcional |
-| `docs/02-tecnico/` | Modelo SQLite, DTOs y contrato HTTP de los siete endpoints | Normativa técnica |
+| `docs/02-tecnico/` | Modelo SQLite, DTOs y contrato HTTP base; ampliado por ADR-027/041 | Normativa técnica |
 | `docs/03-arquitectura/` | Límites de módulos y decisiones congeladas | Antes de modificar interfaces |
 | `docs/04-plan/` | Hitos, dependencias, paralelismo y traspasos | Cada tarea |
 | `docs/05-calidad/` | Pruebas, fixtures y criterios de aceptación | Cada cambio |
@@ -314,7 +397,7 @@ Cuando las fuentes discrepen, **no escoger silenciosamente**: registrar la discr
 - Un archivo `.log`/`.txt`/`.jsonl` de hasta **2 MiB** por análisis, con contexto `.md` opcional de hasta **20 KiB**.
 - Parsing UTF-8/BOM, multilínea Java/Python, severidades normalizadas, estadísticas, agrupación determinista y hasta tres muestras depuradas por incidencia.
 - Rutas de análisis bajo `/api/v1`, con la ampliación follow-up explícita de ADR-041; cuentas opcionales ADR-027. ADR-014 autoriza la preview temporal y ADR-015 separa el frontal en su propio proyecto.
-- Persistencia con SQLite/SQLAlchemy/Alembic; **siete tablas**, sin tabla de eventos crudos.
+- Persistencia con SQLite/SQLAlchemy/Alembic; siete tablas de análisis y cuatro tablas opcionales de cuentas, sin eventos crudos.
 - IA externa desacoplada, respuesta estructurada, caché, regeneración y manejo de fallos; sin llamada automática en subida.
 - Tests automatizados con fixtures sintéticas y proveedor IA simulado.
 

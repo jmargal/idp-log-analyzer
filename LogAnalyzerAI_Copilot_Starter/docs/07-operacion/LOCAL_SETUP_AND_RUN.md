@@ -1,6 +1,11 @@
 # Preparación y operación local
 
-**Disponible:** backend FastAPI, frontal independiente y M2/M3 completos; T28 añade POST diagnose y FUP01/ADR-041 permite preguntas efimeras sobre un diagnostico completado. Cuentas/bibliotecas privadas opcionales ADR-027. Arranque en el [README](../../README.md); arrancar FastAPI no crea/migra el esquema. El frontal permite preview, guardar/consultar/borrar, bibliotecas, diagnostico IA explicito y preguntas sobre el informe. Sin llamada a proveedores reales ni cambios en base personal.
+**Disponible:** backend FastAPI, frontal independiente y consola de calidad;
+M2/M3/M4 offline están implementados. T28 añade POST diagnose y
+FUP01/ADR-041 permite preguntas efímeras. Cuentas/bibliotecas privadas son
+opcionales mediante ADR-027. Arrancar FastAPI no crea ni migra el esquema.
+La guía rápida de los tres procesos está en
+[INSTRUCCIONES_ARRANQUE.txt](../../../INSTRUCCIONES_ARRANQUE.txt).
 
 ## Formatos De Texto (FMT01 / ADR-037)
 
@@ -262,7 +267,7 @@ T18 se comprueba sin servidor y sin tocar bases personales: `python -m pytest te
 
 Ver [CONFIGURATION_SPEC.md](CONFIGURATION_SPEC.md). `.env.example` no lleva secretos; `.env` real no debe versionarse. No se requiere configurar IA para preview o migraciones. T28 implementa POST diagnose; default disabled conserva AI_NOT_CONFIGURED503 al solicitar generacion, sin impedir las seis operaciones no-IA.
 
-## Recorrido HTTP disponible en M3
+## Recorrido HTTP completo
 
 Ejecutar desde la raíz con API activa y **una base nueva migrada según la sección anterior**, nunca para limpiar/modificar una base personal. Se crea un análisis sintético propio y se elimina solo su UUID:
 
@@ -274,10 +279,60 @@ Invoke-RestMethod "http://127.0.0.1:8000/api/v1/analyses?application=demo&page_s
 Invoke-RestMethod "http://127.0.0.1:8000/api/v1/analyses/$analysisId"
 Invoke-RestMethod "http://127.0.0.1:8000/api/v1/analyses/$analysisId/issues?severity=ERROR"
 Invoke-RestMethod "http://127.0.0.1:8000/api/v1/analyses/$analysisId/report"
+curl.exe -i -X POST "http://127.0.0.1:8000/api/v1/analyses/$analysisId/diagnose?force=false"
+Invoke-RestMethod `
+  -Method Post `
+  -ContentType "application/json" `
+  -Body '{"question":"Resume el principal riesgo visible.","history":[]}' `
+  "http://127.0.0.1:8000/api/v1/analyses/$analysisId/follow-up"
 Invoke-WebRequest -Method Delete "http://127.0.0.1:8000/api/v1/analyses/$analysisId" -UseBasicParsing
 ```
 
-Creación201/Location (usa `curl.exe -i` para ver cabeceras), consultas200 y DELETE204 sin cuerpo; consulta/eliminación posterior404. Contexto opcional mediante `-F "context_file=@templates/APPLICATION_CONTEXT_EXAMPLE.md"`; formato opcional `-F "format=AUTO"`. Sin IA: reporte `diagnosis_status=NOT_REQUESTED`, `diagnosis=null`. Reporte limita a50 grupos; `/issues` recupera el resto. UUID v4 canónico, fechas de filtro con zona y page_size1..100. T28 anade el POST diagnose descrito arriba, pero este recorrido M3 no lo invoca. Un fallo de base no inicializada se devuelve como PERSISTENCE_ERROR sin SQL.
+Creación201/Location (usa `curl.exe -i` para ver cabeceras), consultas200 y
+DELETE204 sin cuerpo; consulta/eliminación posterior404. Contexto opcional con
+`-F "context_file=@templates/APPLICATION_CONTEXT_EXAMPLE.md"` y formato con
+`-F "format=AUTO"`. Sin proveedor configurado, diagnose devuelve
+`503 AI_NOT_CONFIGURED` cuando no puede reutilizar un diagnóstico; el seguimiento
+requiere un diagnóstico `COMPLETED`. Para un recorrido completamente offline,
+configura `AI_PROVIDER=fake` solo en el proceso de una base de demostración.
+
+La preview se prueba sin persistencia:
+
+```powershell
+curl.exe -sS -F "log_file=@examples/spring_boot.log" `
+  http://127.0.0.1:8000/preview/logs
+```
+
+### Cuentas y bibliotecas
+
+Con `AUTH_ENABLED=false`, `/api/v1/auth/session` devuelve el modo desactivado.
+Para usar las rutas privadas, activa previamente cuentas sobre una base respaldada
+y migrada, registra un usuario desde el frontal y conserva cookie, Origin y token
+CSRF. El recorrido se resume así, sin publicar contraseñas:
+
+| Grupo | Rutas |
+|---|---|
+| Sesión | `GET /api/v1/auth/session`, `POST /register`, `/login`, `/logout`, `/password` |
+| Aplicaciones | `GET/POST /api/v1/applications`; `PUT/DELETE /api/v1/applications/{resource_id}` |
+| Contextos | `GET/POST /api/v1/contexts`; `GET/PUT/DELETE /api/v1/contexts/{resource_id}` |
+
+Las escrituras requieren cookie de sesión, `Origin: http://127.0.0.1:5173` y
+`X-CSRF-Token`; el token se obtiene al iniciar sesión. No se acepta el propietario
+en los cuerpos y los IDs ajenos responden 404.
+
+### Consola de calidad
+
+```powershell
+cd C:\idp\LogAnalyzerAI_Quality
+npm test
+npm run check
+npm start
+```
+
+La consola disponible en <http://127.0.0.1:5174/> ejecuta comandos predefinidos
+de tests, cobertura, Ruff/mypy y rendimiento. No necesita que backend ni frontal
+estén arrancados, pero sí sus entornos de dependencias. Los informes son locales
+y están excluidos de Git.
 
 Comprobación reproducible sin servidor ni base personal:
 
@@ -290,7 +345,9 @@ Comprobación reproducible sin servidor ni base personal:
 
 ## Demostracion Con IA Por HTTP (T28)
 
-Disponible con fake o proveedor configurado solo tras aprobacion; T29 y la interfaz siguen pendientes. No ejecutar sobre la base personal como parte automatica de pruebas.
+Disponible con fake o proveedor configurado solo tras aprobación. La interfaz y
+las pruebas adversas ya están implementadas; no ejecutar proveedores reales sobre
+la base personal como parte automática de pruebas.
 
 1. Crear fixture `tests/fixtures/spring_stacktrace.log` sintética y contexto de ejemplo `templates/APPLICATION_CONTEXT_EXAMPLE.md`.
 2. `POST /api/v1/analyses` con `log_file` y opcional `context_file`; comprobar `201` sin llamada IA.

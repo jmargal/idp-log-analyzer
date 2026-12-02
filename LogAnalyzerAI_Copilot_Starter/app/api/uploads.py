@@ -21,15 +21,42 @@ UPLOAD_REQUEST_BODY = {
             "multipart/form-data": {
                 "schema": {
                     "type": "object",
+                    "description": (
+                        "Subida multipart. El nombre real del archivo debe conservar una "
+                        "extensión admitida."
+                    ),
                     "required": ["log_file"],
                     "properties": {
-                        "log_file": {"type": "string", "format": "binary"},
-                        "context_file": {"type": "string", "format": "binary"},
-                        "application": {"type": "string", "minLength": 1, "maxLength": 120},
+                        "log_file": {
+                            "type": "string",
+                            "format": "binary",
+                            "description": (
+                                "Archivo UTF-8. Hasta 2 MiB, con extensión .log, .txt o .jsonl."
+                            ),
+                        },
+                        "context_file": {
+                            "type": "string",
+                            "format": "binary",
+                            "description": (
+                                "Contexto Markdown UTF-8 opcional de hasta 20 KiB; extensión .md."
+                            ),
+                        },
+                        "application": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120,
+                            "description": "Nombre opcional de la aplicación asociada al snapshot.",
+                            "example": "Pedidos",
+                        },
                         "format": {
                             "type": "string",
+                            "description": (
+                                "Formato solicitado. AUTO detecta el perfil inequívocamente; "
+                                "GENERIC conserva una línea no vacía por registro."
+                            ),
                             "enum": [item.value for item in LogFormat],
                             "default": "AUTO",
+                            "example": "AUTO",
                         },
                     },
                     "additionalProperties": False,

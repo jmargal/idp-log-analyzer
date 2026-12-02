@@ -8,36 +8,162 @@
   <script defer src="/app.js"></script>
 </head>
 <body>
-  <header>
-    <p class="eyebrow">Herramienta local de desarrollo</p>
-    <h1>Calidad de LogAnalyzer AI</h1>
-    <p>Ejecuta pruebas, comprueba la cobertura y mide el rendimiento sobre fixtures sintéticas.</p>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <header class="hero shell">
+    <div>
+      <p class="eyebrow"><span class="pulse"></span> Centro de control local</p>
+      <h1>Calidad de <span>LogAnalyzer AI</span></h1>
+      <p class="subtitle">Centro de evidencia para validar pruebas, cobertura, calidad estática y rendimiento antes de una entrega.</p>
+    </div>
+    <div class="environment">
+      <span class="environment-dot"></span>
+      <div><small>Entorno</small><strong id="environment-label">Conectando…</strong></div>
+    </div>
   </header>
-  <main>
-    <section aria-labelledby="checks-title">
-      <h2 id="checks-title">Comprobaciones</h2>
-      <div class="checks">
-        <button data-check="backend">Tests backend</button>
-        <button data-check="coverage">Cobertura backend</button>
-        <button data-check="quality">Lint y tipos</button>
-        <button data-check="frontend">Tests frontal</button>
-        <button data-check="performance">Rendimiento</button>
-      </div>
-      <p id="status" role="status">Conectando…</p>
-      <pre id="output" aria-label="Salida de la ejecución">Todavía no se ha ejecutado ninguna comprobación.</pre>
+
+  <main class="shell">
+    <section class="kpis" aria-label="Indicadores principales">
+      <article class="kpi cyan">
+        <span class="kpi-icon">✓</span>
+        <div><small>Cobertura</small><strong id="coverage-kpi">—</strong><span id="coverage-detail">Sin informe</span></div>
+      </article>
+      <article class="kpi violet">
+        <span class="kpi-icon">⌁</span>
+        <div><small>Fixtures medidos</small><strong id="fixtures-kpi">—</strong><span>casos sintéticos</span></div>
+      </article>
+      <article class="kpi green">
+        <span class="kpi-icon">◈</span>
+        <div><small>Última ejecución</small><strong id="last-check-kpi">Sin ejecutar</strong><span id="last-check-detail">Listo para comenzar</span></div>
+      </article>
+      <article class="kpi amber">
+        <span class="kpi-icon">⚡</span>
+        <div><small>Tiempo medio</small><strong id="performance-kpi">—</strong><span>benchmark local</span></div>
+      </article>
     </section>
-    <section class="metrics" aria-labelledby="metrics-title">
-      <h2 id="metrics-title">Últimos informes</h2>
-      <article>
-        <h3>Cobertura</h3>
-        <p id="coverage-summary">No hay informe de cobertura.</p>
-        <meter id="coverage-meter" min="0" max="100" value="0"></meter>
+
+    <section class="qa-overview panel" aria-labelledby="qa-title">
+      <div class="qa-overview-copy">
+        <p class="section-label">Puertas de calidad</p>
+        <h2 id="qa-title">Estado de la presentación</h2>
+        <p>Resumen de las comprobaciones ejecutadas en esta sesión y de los informes locales disponibles.</p>
+      </div>
+      <div id="qa-matrix" class="qa-matrix" aria-live="polite">
+        <article data-gate="backend"><span>Backend</span><strong>Pendiente</strong><small>Sin ejecutar</small></article>
+        <article data-gate="coverage"><span>Cobertura</span><strong>Pendiente</strong><small>Sin informe</small></article>
+        <article data-gate="quality"><span>Calidad estática</span><strong>Pendiente</strong><small>Sin ejecutar</small></article>
+        <article data-gate="frontend"><span>Frontal</span><strong>Pendiente</strong><small>Sin ejecutar</small></article>
+        <article data-gate="performance"><span>Rendimiento</span><strong>Pendiente</strong><small>Sin medir</small></article>
+      </div>
+    </section>
+
+    <section class="workspace">
+      <aside class="panel launch-panel" aria-labelledby="checks-title">
+        <div class="panel-heading">
+          <div><p class="section-label">Acciones</p><h2 id="checks-title">Comprobaciones</h2></div>
+          <span class="shortcut">LOCAL</span>
+        </div>
+        <button class="suite-button" data-check="all">
+          <span><small>Flujo recomendado para QA</small><strong>Ejecutar suite completa</strong></span>
+          <b aria-hidden="true">→</b>
+        </button>
+        <div class="checks">
+          <button data-check="backend"><span class="action-icon">Py</span><span><strong>Tests backend</strong><small>Suite Python completa</small></span><b>›</b></button>
+          <button data-check="coverage"><span class="action-icon">%</span><span><strong>Cobertura backend</strong><small>Informe por módulos</small></span><b>›</b></button>
+          <button data-check="quality"><span class="action-icon">✓</span><span><strong>Lint y tipos</strong><small>Ruff, formato y mypy</small></span><b>›</b></button>
+          <button data-check="frontend"><span class="action-icon">JS</span><span><strong>Tests frontal</strong><small>Pruebas y sintaxis</small></span><b>›</b></button>
+          <button data-check="performance"><span class="action-icon">↗</span><span><strong>Rendimiento</strong><small>Benchmark sintético</small></span><b>›</b></button>
+        </div>
+        <div class="run-state">
+          <span id="status-dot" class="status-dot"></span>
+          <p id="status" role="status">Conectando…</p>
+        </div>
+      </aside>
+
+      <section class="panel output-panel" aria-labelledby="output-title">
+        <div class="panel-heading">
+          <div><p class="section-label">Actividad</p><h2 id="output-title">Salida de ejecución</h2></div>
+          <div class="output-actions">
+            <button id="copy-output" class="text-button" type="button">Copiar</button>
+            <button id="download-output" class="text-button" type="button">Exportar</button>
+            <button id="clear-output" class="text-button" type="button">Limpiar vista</button>
+          </div>
+        </div>
+        <div class="execution-progress" aria-live="polite">
+          <div><span id="progress-label">Sin ejecución activa</span><strong id="progress-value">0%</strong></div>
+          <progress id="execution-progress" value="0" max="100">0%</progress>
+        </div>
+        <article id="result-summary" class="result-summary" hidden>
+          <div class="result-heading">
+            <span id="result-icon" class="result-icon">✓</span>
+            <div><p class="section-label">Resumen</p><h3 id="result-title">Comprobación finalizada</h3><p id="result-description"></p></div>
+          </div>
+          <div id="result-metrics" class="result-metrics"></div>
+        </article>
+        <div class="terminal-top"><span></span><span></span><span></span><small>quality-console</small></div>
+        <details class="terminal-details" open>
+          <summary>Detalle técnico de la ejecución</summary>
+          <pre id="output" aria-label="Salida de la ejecución"><span class="terminal-prompt">$</span> Selecciona una comprobación para comenzar.</pre>
+        </details>
+      </section>
+    </section>
+
+    <section class="dashboard-grid">
+      <article class="panel coverage-card">
+        <div class="panel-heading">
+          <div><p class="section-label">Cobertura</p><h2>Salud del código</h2></div>
+          <span id="coverage-badge" class="badge">Sin datos</span>
+        </div>
+        <div class="coverage-layout">
+          <div id="coverage-ring" class="coverage-ring" aria-label="Cobertura total">
+            <div><strong id="coverage-percent">—</strong><span>cubierto</span></div>
+          </div>
+          <div class="coverage-numbers">
+            <div><span class="legend covered"></span><p>Cubiertas<strong id="covered-lines">—</strong></p></div>
+            <div><span class="legend missing"></span><p>Sin cubrir<strong id="missing-lines">—</strong></p></div>
+            <div><span class="legend total"></span><p>Total<strong id="total-lines">—</strong></p></div>
+          </div>
+        </div>
+        <div id="module-bars" class="module-bars"><p class="empty-chart">Genera el informe de cobertura para ver los módulos.</p></div>
       </article>
-      <article>
-        <h3>Rendimiento</h3>
-        <div id="performance-summary">No hay medición local.</div>
+
+      <article class="panel performance-card">
+        <div class="panel-heading">
+          <div><p class="section-label">Rendimiento</p><h2>Tiempo por fixture</h2></div>
+          <span class="badge badge-violet">ms</span>
+        </div>
+        <p class="chart-note">Medición local · menos es mejor</p>
+        <div class="performance-stats">
+          <div><small>Mediana</small><strong id="performance-median">—</strong></div>
+          <div><small>Máximo</small><strong id="performance-maximum">—</strong></div>
+          <div><small>Rendimiento</small><strong id="performance-throughput">—</strong></div>
+        </div>
+        <div id="performance-chart" class="performance-chart">
+          <p class="empty-chart">Ejecuta el benchmark para comparar los fixtures.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="performance-table">
+            <caption>Detalle del benchmark local</caption>
+            <thead><tr><th>Fixture</th><th>Eventos</th><th>Media</th><th>Mediana</th><th>Máx.</th><th>MiB/s</th></tr></thead>
+            <tbody id="performance-rows"><tr><td colspan="6">Sin datos</td></tr></tbody>
+          </table>
+        </div>
+        <p id="performance-notice" class="notice">El resultado depende del equipo y no representa un SLA.</p>
       </article>
+    </section>
+
+    <section class="panel history-panel" aria-labelledby="history-title">
+      <div class="panel-heading">
+        <div><p class="section-label">Trazabilidad</p><h2 id="history-title">Ejecuciones recientes</h2></div>
+        <span id="history-count" class="shortcut">0 REGISTROS</span>
+      </div>
+      <div class="history-columns" aria-hidden="true"><span>Comprobación</span><span>Inicio</span><span>Duración</span><span>Resultado</span></div>
+      <div id="history-list" class="history-list"><p class="empty-chart">Todavía no hay ejecuciones en esta sesión.</p></div>
     </section>
   </main>
+  <footer class="shell">
+    <span>Consola local · No expuesta a la red · Reportes excluidos de Git</span>
+    <span id="footer-updated">Última actualización pendiente</span>
+  </footer>
 </body>
 </html>

@@ -15,6 +15,7 @@ from pydantic import SecretStr
 
 from app.ai.contracts import (
     AIInvalidResponseError,
+    AINotConfiguredError,
     AIProvider,
     AITimeoutError,
     AIUnavailableError,
@@ -27,12 +28,18 @@ from app.ai.evidence import prepare_diagnosis_request
 from app.ai.fake import FakeAIProvider
 from app.ai.openai import OPENAI_CHAT_COMPLETIONS_URL, OpenAIProvider
 from app.ai.prompts import build_prompt
-from app.ai.providers import FAILOVER_TIMEOUT_SHARE, _FailoverProvider, create_ai_provider
+from app.ai.providers import (
+    FAILOVER_TIMEOUT_SHARE,
+    _FailoverProvider,
+    create_ai_provider,
+    create_follow_up_provider,
+)
 from app.ai.telemetry import log_provider_call
 from app.core.config import Settings
 from app.domain.snapshots import AnalysisSnapshot
 from app.services.diagnosis import _invoke
 from tests.contract.test_analysis_snapshot_contract import snapshot_data
+from tests.unit.test_ai_followup import _report
 
 TEST_KEY = "synthetic-openai-key-not-a-real-credential"
 
@@ -86,6 +93,11 @@ def _provider(handler: Callable[[httpx.Request], httpx.Response]) -> OpenAIProvi
         model="synthetic-model",
         transport=httpx.MockTransport(handler),
     )
+
+
+def _follow_up_request() -> FollowUpRequest:
+    _, report = _report()
+    return FollowUpRequest(question="¿Qué indica el informe?", report=report)
 
 
 def test_openai_sends_only_prepared_schema_constrained_evidence() -> None:
@@ -318,6 +330,124 @@ def test_gemini_phase_timeout_invokes_openai_with_remaining_budget() -> None:
     assert result.assessment == "EVIDENCE_FOUND"
     assert primary.calls == fallback.calls == 1
     assert provider.name == "openai" and provider.model == "fallback-model"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [AITimeoutError(), AIUnavailableError()],
+    ids=["timeout", "transient-unavailable"],
+)
+def test_follow_up_invokes_openai_after_transient_gemini_failure(
+    caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    caplog.set_level(logging.INFO, logger="app.ai.calls")
+    request = _follow_up_request()
+    primary = _ScriptedProvider("gemini", "primary-model", error=error)
+    fallback = _ScriptedProvider("openai", "fallback-model")
+    provider = _FailoverProvider(primary=primary, fallback_factory=lambda: fallback)
+
+    answer = asyncio.run(provider.ask_follow_up(request))
+
+    assert answer.answer == "Respuesta sintetica de fallback."
+    assert primary.calls == fallback.calls == 1
+    assert provider.name == "openai" and provider.model == "fallback-model"
+    assert "ai_fallback_selected" in caplog.text
+    assert "primary=gemini" in caplog.text and "fallback=openai" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error",
+    [AIInvalidResponseError(), AIUnavailableError(fallback_allowed=False)],
+)
+def test_follow_up_non_transient_gemini_failure_does_not_invoke_openai(
+    error: Exception,
+) -> None:
+    request = _follow_up_request()
+    primary = _ScriptedProvider("gemini", "primary-model", error=error)
+    fallback = _ScriptedProvider("openai", "fallback-model")
+    provider = _FailoverProvider(primary=primary, fallback_factory=lambda: fallback)
+
+    with pytest.raises(type(error)):
+        asyncio.run(provider.ask_follow_up(request))
+
+    assert primary.calls == 1 and fallback.calls == 0
+    assert provider.name == "gemini"
+
+
+def test_follow_up_error_from_openai_is_propagated_without_success_metadata() -> None:
+    request = _follow_up_request()
+    primary = _ScriptedProvider("gemini", "primary-model", error=AITimeoutError())
+    fallback = _ScriptedProvider(
+        "openai", "fallback-model", error=AIInvalidResponseError(stage="c5_validation")
+    )
+    provider = _FailoverProvider(primary=primary, fallback_factory=lambda: fallback)
+
+    with pytest.raises(AIInvalidResponseError) as failure:
+        asyncio.run(provider.ask_follow_up(request))
+
+    assert failure.value.stage == "c5_validation"
+    assert primary.calls == fallback.calls == 1
+    assert provider.name == "gemini" and provider.model == "primary-model"
+
+
+def test_follow_up_factory_reports_missing_openai_fallback_as_not_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = _follow_up_request()
+    primary = _ScriptedProvider("gemini", "primary-model", error=AIUnavailableError())
+    settings = Settings(
+        _env_file=None,
+        ai_provider="gemini",
+        ai_api_key=SecretStr("synthetic-gemini-key"),
+        ai_model="primary-model",
+        ai_fallback_provider="openai",
+        ai_fallback_model="fallback-model",
+    )
+    monkeypatch.setattr("app.ai.providers.GeminiProvider", lambda **kwargs: primary)
+    provider = create_ai_provider(settings)
+
+    with pytest.raises(AINotConfiguredError):
+        asyncio.run(provider.ask_follow_up(request))
+
+    assert primary.calls == 1
+
+
+def test_follow_up_factory_selects_fake_without_configuration() -> None:
+    provider = create_follow_up_provider(Settings(_env_file=None, ai_provider="fake"))
+
+    assert isinstance(provider, FakeAIProvider)
+    assert provider.name == "fake"
+
+
+def test_follow_up_factory_rejects_disabled_provider() -> None:
+    with pytest.raises(AINotConfiguredError):
+        create_follow_up_provider(Settings(_env_file=None, ai_provider="disabled"))
+
+
+def test_follow_up_factory_selects_gemini_without_creating_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    primary = _ScriptedProvider("gemini", "primary-model")
+    settings = Settings(
+        _env_file=None,
+        ai_provider="gemini",
+        ai_api_key=SecretStr("synthetic-gemini-key"),
+        ai_model="primary-model",
+    )
+    monkeypatch.setattr("app.ai.providers.GeminiProvider", lambda **kwargs: primary)
+
+    provider = create_follow_up_provider(settings)
+
+    assert provider is primary
+
+
+def test_follow_up_factory_rejects_provider_without_follow_up_protocol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.ai.providers.create_ai_provider", lambda settings: object())
+
+    with pytest.raises(AINotConfiguredError):
+        create_follow_up_provider(Settings(_env_file=None, ai_provider="fake"))
 
 
 @pytest.mark.parametrize(

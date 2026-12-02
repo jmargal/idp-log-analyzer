@@ -1,7 +1,9 @@
 LOGANALYZER AI - ARRANQUE EN WINDOWS (POWERSHELL)
 ================================================
 
-El proyecto necesita dos terminales abiertas: backend Python y frontend Node.
+El proyecto necesita dos terminales abiertas para usar la aplicacion:
+backend Python y frontend Node. Para consultar calidad, abre una tercera
+terminal opcional con la consola de calidad.
 Ejecuta los comandos de cada bloque en orden. Si alguno falla, detente y
 resuelve el error antes de continuar.
 
@@ -106,7 +108,7 @@ Usa 127.0.0.1 en ambos servicios, no lo mezcles con localhost.
 
 6. COMPROBAR EL ARRANQUE
 ------------------------
-En una tercera terminal PowerShell:
+En otra terminal PowerShell:
 
 (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/openapi.json).StatusCode
 (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5173/).StatusCode
@@ -119,13 +121,51 @@ Con deteccion automatica, pulsa Previsualizar: deben aparecer 6 lineas,
 4 eventos y 2 incidencias. Analizar y guardar requiere la base migrada.
 Usa solo logs sinteticos; el saneado no garantiza anonimato completo.
 
-7. DETENER Y VOLVER A ARRANCAR
-------------------------------
-Pulsa Ctrl+C en cada una de las dos terminales de los servidores.
-Para volver a arrancar, repite solamente los apartados 4 y 5, omitiendo
-npm ci si las dependencias ya estan instaladas y no han cambiado.
+7. CONSOLA DE CALIDAD (OPCIONAL, TERMINAL 3)
+--------------------------------------------
+La consola de calidad es una herramienta local de desarrollo, separada de la
+interfaz de usuarios. Permite ejecutar pruebas del backend y del frontal,
+Ruff, mypy, cobertura Python y una medicion de rendimiento sobre fixtures
+sinteticos. No acepta comandos arbitrarios.
 
-8. NOTAS DE CONFIGURACION
+Desde C:\idp ejecuta una sola vez tras preparar el backend:
+
+cd C:\idp\LogAnalyzerAI_Quality
+npm start
+
+Abre en el navegador:
+http://127.0.0.1:5174/
+
+Pulsa la comprobacion que quieras ejecutar. Los informes se guardan solo en
+LogAnalyzerAI_Quality\reports, que esta excluida de Git. La cobertura compara
+lineas ejecutadas por las pruebas; el benchmark mide este equipo y no representa
+un SLA ni una prueba de concurrencia productiva.
+
+La consola necesita que existan:
+- C:\idp\LogAnalyzerAI_Copilot_Starter\.venv con las dependencias dev.
+- C:\idp\LogAnalyzerAI_Frontend\node_modules.
+
+No necesita que el backend ni el frontal esten arrancados para ejecutar sus
+pruebas. Si alguno de ellos no esta preparado, ejecuta la instalacion de sus
+apartados 2 y 5.
+
+Puedes comprobar la consola con:
+
+(Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5174/).StatusCode
+
+Debe devolver 200. Para validar sus propios archivos:
+
+npm test
+npm run check
+
+8. DETENER Y VOLVER A ARRANCAR
+------------------------------
+Pulsa Ctrl+C en cada terminal que tenga un servidor activo. Para volver a
+arrancar, repite los apartados 4 y 5; usa el apartado 7 solo si vas a trabajar
+con las comprobaciones de calidad. Omite npm ci si las dependencias ya estan
+instaladas y no han cambiado.
+
+9. NOTAS DE CONFIGURACION
 -------------------------
 El backend lee su .env privado y las variables de entorno.
 El frontend lee variables de entorno, pero NO carga .env automaticamente.
@@ -146,7 +186,9 @@ reasignan ni migran datos antiguos como parte del arranque. Si ya tienes
 cuentas activadas, conserva esa configuracion y no desactives la autenticacion
 para solucionar un problema de arranque.
 
-Mantiene ambos servicios en 127.0.0.1; no los expongas a la red.
+Mantiene los servicios en 127.0.0.1; no los expongas a la red. La consola usa
+5174 de forma predeterminada y tambien escucha solo en 127.0.0.1. Su puerto se
+puede cambiar con PORT antes de ejecutar npm start.
 
 El diagnostico IA esta implementado y solo se solicita desde el boton
 "Diagnosticar con IA" o el POST /api/v1/analyses/{id}/diagnose. No se ejecuta
@@ -180,3 +222,4 @@ prompts, respuestas completas, logs/Markdown, IDs de analisis ni claves.
 Referencia ampliada:
 C:\idp\LogAnalyzerAI_Copilot_Starter\docs\07-operacion\LOCAL_SETUP_AND_RUN.md
 C:\idp\LogAnalyzerAI_Frontend\README.md
+C:\idp\LogAnalyzerAI_Quality\README.md

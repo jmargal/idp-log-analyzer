@@ -27,6 +27,8 @@ El navegador llama directamente a FastAPI. El servidor Node **solo sirve estáti
 | Abrir o actualizar análisis | `GET /api/v1/analyses/{id}` |
 | Incidencias, filtros y páginas | `GET /api/v1/analyses/{id}/issues` |
 | Informe y exportación JSON | `GET /api/v1/analyses/{id}/report` |
+| Informe exportado en HTML, PDF o CSV | `GET /api/v1/analyses/{id}/report/export?format=html\|pdf\|csv` |
+| Comparar con otro análisis | `GET /api/v1/analyses/{id}/compare?baseline_id={id_referencia}` |
 | Diagnostico IA, previa confirmacion | `POST /api/v1/analyses/{id}/diagnose?force=false` |
 | Pregunta sobre un diagnóstico completado | `POST /api/v1/analyses/{id}/follow-up` |
 | Regenerar IA, previa confirmacion | `POST /api/v1/analyses/{id}/diagnose?force=true` |
@@ -34,6 +36,58 @@ El navegador llama directamente a FastAPI. El servidor Node **solo sirve estáti
 | Previsualizar | `POST /preview/logs` |
 
 Los POST de preview y guardado usan multipart con `log_file` obligatorio y `format`, `context_file` y `application` opcionales. El POST de diagnostico no tiene cuerpo. No hay reintentos automáticos de escrituras: tras un `201`, actualizar solo repite consultas. Una pérdida de respuesta muestra **Guardado no confirmado** y bloquea otra escritura con la misma selección; consulta el historial antes de preparar un nuevo envío.
+
+Al abrir un análisis guardado, el selector junto a las pestañas permite descargar
+el informe como **HTML**, **PDF** o **CSV**. La API exporta los datos guardados:
+estadísticas, advertencias, incidencias visibles del informe y diagnóstico
+completado. No vuelve a procesar el log ni llama al proveedor IA. El JSON anterior
+permanece disponible como descarga de datos estructurados.
+
+La pestaña **Comparar** de un análisis guardado lista los demás análisis (los
+100 más recientes, primero los de la misma aplicación) y preselecciona el
+anterior de la misma aplicación como referencia. Muestra cuántas incidencias son
+nuevas, han aumentado, han disminuido, se han resuelto o siguen igual, las
+diferencias de eventos/errores/avisos y una tabla filtrable por tipo de cambio.
+Avisa cuando los formatos o las aplicaciones no coinciden. No usa IA.
+
+## Panel Y Gráficos (UI07)
+
+Tras iniciar sesión (o directamente sin cuentas) se abre la pestaña **Panel**.
+Se construye solo con el historial (`GET /api/v1/analyses`, hasta 500 análisis)
+y no necesita cambios de backend:
+
+- Cifras globales animadas: análisis, aplicaciones, eventos, errores, avisos y
+  diagnósticos IA completados.
+- **Evolución de errores por aplicación**: ERROR + CRITICAL de cada ejecución
+  (hasta cinco aplicaciones con más errores).
+- **Formatos analizados**: gráfico circular por formato detectado.
+- **Aplicaciones a vigilar**: errores y avisos de la última ejecución, con la
+  tendencia de errores frente a la anterior; al pulsar se abre ese análisis.
+- **Actividad reciente**: últimos seis análisis, con acceso directo.
+
+**Estadísticas** añade un gráfico circular por nivel, una línea temporal de
+eventos frente a incidencias y barras de respuestas HTTP y rutas con error. La
+pestaña **Comparar** muestra un indicador de tendencia (mejora, empeora o
+estable, según incidencias nuevas/al alza frente a resueltas/a la baja) y barras
+antes/ahora de las incidencias que más varían. En **Informe**, el diagnóstico IA
+se presenta en tarjetas: resumen, hipótesis con barra de confianza,
+recomendaciones por prioridad y referencias que abren la incidencia citada.
+
+Los gráficos están en `public/charts.js`: SVG y barras HTML generados sin
+librerías externas, porque la CSP solo permite scripts y estilos propios. Los
+colores dependen de clases CSS y los anchos se fijan mediante CSSOM; los valores
+se muestran como texto o `<title>`, nunca como HTML.
+
+**Modo oscuro y animaciones (UI08).** El botón sol/luna de la cabecera alterna
+el tema claro y oscuro y lo recuerda en `localStorage`; la primera vez respeta la
+preferencia del sistema. `public/theme.js` se carga sin `defer` para aplicarlo
+antes del primer pintado. Los colores salen de variables CSS (`--paper`,
+`--surface`, `--track`, tintes…), así que el tema oscuro solo las redefine. Las
+pestañas aparecen con un fundido breve, las líneas de los gráficos se dibujan,
+las barras crecen, las cifras cuentan hasta su valor y el panel muestra un
+esqueleto mientras carga. Guardar, exportar, diagnosticar o eliminar muestran un
+aviso breve abajo a la derecha; los errores siguen en el banner persistente. Con
+`prefers-reduced-motion` se desactivan animaciones y transiciones.
 
 ## Diagnostico IA (UI06)
 
@@ -119,6 +173,7 @@ Reinicia cada proceso cuando cambies sus variables. Node las lee del entorno del
 - `public/`: interfaz y recursos locales; mensajes insertados con `textContent`, sin interpretar HTML del log.
 - `server.js`: servidor estático basado en `serve-handler`, configuración pública, CSP y respuestas no-store. No expone archivos del proyecto fuera de `public/` ni lista carpetas.
 - `public/api.js`: cliente de analisis, diagnostico, seguimiento y cuentas; credenciales/CSRF solo para sesion activa y rutas de autenticacion, sin cache HTTP ni reintentos automaticos. Timeout de30 segundos y300 para operaciones IA; errores seguros.
+- `public/charts.js`: gráficos SVG/HTML sin dependencias (circular, líneas/áreas, barras apiladas y emparejadas) y funciones puras `niceMax` y `comparisonTrend`, cubiertas por las pruebas.
 - `test/server.test.js`: pruebas HTTP del servidor, recursos, configuración, cabeceras, aislamiento y cliente API con fetch simulado, incluidos `204`, `409`, errores de red y AbortError nativo. No necesita la API en ejecución.
 - `package.json` y `package-lock.json`: comandos y dependencia reproducible, separados del proyecto Python.
 

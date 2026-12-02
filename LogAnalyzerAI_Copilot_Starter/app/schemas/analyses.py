@@ -204,6 +204,63 @@ class ReportDTO(_DTO):
     diagnosis: DiagnosisDTO | None
 
 
+ComparisonChange = Literal["NEW", "INCREASED", "DECREASED", "RESOLVED", "UNCHANGED"]
+
+
+class ComparedAnalysisDTO(_DTO):
+    id: UUID
+    application: str | None
+    filename: str
+    format: DetectedFormat
+    created_at: datetime
+    total_events: int
+    issue_events: int
+    error_count: int
+    warning_count: int
+    unique_issue_groups: int
+
+
+class ComparisonSummaryDTO(_DTO):
+    new: int
+    increased: int
+    decreased: int
+    resolved: int
+    unchanged: int
+    total_events_delta: int
+    issue_events_delta: int
+    error_count_delta: int
+    warning_count_delta: int
+
+
+class GroupComparisonDTO(_DTO):
+    change: ComparisonChange
+    fingerprint: str
+    severity: Severity
+    normalized_message: str
+    exception_type: str | None
+    logger: str | None
+    http_method: str | None
+    http_path: str | None
+    http_status: int | None
+    baseline_group_id: UUID | None
+    current_group_id: UUID | None
+    baseline_occurrences: int
+    current_occurrences: int
+    delta: int
+
+
+class AnalysisComparisonDTO(_DTO):
+    comparison_version: Literal[1] = 1
+    baseline: ComparedAnalysisDTO
+    current: ComparedAnalysisDTO
+    same_format: bool
+    same_application: bool
+    summary: ComparisonSummaryDTO
+    items_total: int
+    items_truncated: bool
+    items: tuple[GroupComparisonDTO, ...]
+
+
 class FollowUpTurnDTO(_DTO):
     role: Literal["user", "assistant"]
     content: Annotated[str, Field(min_length=1, max_length=4000)]

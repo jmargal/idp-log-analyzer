@@ -12,11 +12,30 @@
 
 **FUP01 / ADR-041 (2026-11-12), ampliacion autorizada:** se añade `POST /api/v1/analyses/{analysis_id}/follow-up` para preguntar sobre el informe ya guardado. Requiere diagnóstico COMPLETED; JSON de entrada limitado a pregunta y hasta8 mensajes de historial, respuesta `{answer}`. Usa gateway con propietario/sesion existente, devuelve404 para IDs ajenos y409/DIAGNOSIS_REQUIRED sin diagnóstico. Hilo no persistente; solo se envía al proveedor por POST explícito. El prompt usa diagnóstico/agregados y textos normalizados del informe, no logs originales, muestras, Markdown, nombre/hash/ID del análisis. No cambia C1-C6, DTO de diagnóstico, SQL/migraciones, estado/cache/force ni el POST diagnose. Esta excepción autorizada sustituye únicamente el conteo previo de siete por ocho operaciones de análisis.
 
+**EXP01 / ADR-042 (2026-11-18), ampliacion autorizada:** se añade
+`GET /api/v1/analyses/{analysis_id}/report/export?format=html|csv|pdf`. Carga
+el mismo informe guardado, conserva propiedad y errores del GET report, no
+reprocesa ni invoca IA. HTML/PDF/CSV se devuelven como adjuntos `no-store`;
+incluyen estadísticas, advertencias, hasta50 incidencias y diagnóstico completo
+guardado. No añade eventos, log original ni Markdown completo. JSON v1 y SQL no
+cambian; el frontal ofrece selector de formato manteniendo la descarga JSON.
+
+**CMP01 / ADR-043 (2026-12-01), ampliacion autorizada:** se añade
+`GET /api/v1/analyses/{analysis_id}/compare?baseline_id={uuid}`, respuesta
+`AnalysisComparisonDTO` (`comparison_version=1`). Empareja grupos por la huella
+C3 (`fingerprint.value`), sin cambiar C3, C4, C6, SQL ni migraciones: solo usa
+`PersistenceGateway.get` sobre ambos análisis. Clasificación determinista
+`NEW|INCREASED|DECREASED|RESOLVED|UNCHANGED` por ocurrencias; orden por cambio,
+severidad, |delta|, ocurrencias y huella; hasta200 elementos con
+`items_truncated` y resumen completo. Mismo ID →422/INVALID_FIELD; UUID inválido
+o ausente →422/INVALID_ANALYSIS_ID; inexistente o ajeno →404/ANALYSIS_NOT_FOUND.
+No reprocesa logs ni invoca IA.
+
 **Ampliacion autorizada ADR-027:** cuentas privadas opcionales (`AUTH_ENABLED`), cuatro tablas adicionales y `analyses.owner_id` nullable mediante `0002_accounts`. Cinco operaciones `/api/v1/auth/{session,register,login,logout,password}` y nueve operaciones CRUD en `/api/v1/applications` y `/api/v1/contexts`, con paginacion y busqueda. Los IDs ajenos responden 404, las escrituras exigen sesion/CSRF/origen y no aceptan propietario del cliente. C1-C4/C6 y el multipart/DTO v1 de analisis no cambian: el gateway recibe propietario desde la sesion, las bibliotecas aportan nombre/Markdown como snapshots. La referencia SQL `0001_initial` sigue comprobada por separado; metadata/Alembic head se comprueban contra el esquema ampliado. IA/M4 sigue pendiente. Los limites originales de siete tablas/sin autenticacion de la tabla siguiente son historicos, sustituidos solo en este alcance por ADR-027. No hay migracion/adopcion automatica de datos personales.
 
 | Área | Contrato | Congelado | Propietario de cambio |
 |---|---|---|---|
-| HTTP | Siete endpoints originales más el follow-up explícito ADR-041 | Sí, ampliado por ADR-041 | Orquestador + responsable API |
+| HTTP | Siete endpoints originales más follow-up ADR-041, exportación ADR-042 y comparación ADR-043 | Sí, ampliado por ADR-041/042/043 | Orquestador + responsable API |
 | Ingestión | `multipart/form-data`: `log_file` obligatorio, `context_file`, `application`, `format` opcionales | Sí | API |
 | UUID | UUID v4 canónico para IDs públicos | Sí | Persistencia/API |
 | Format | `AUTO`, `SPRING_BOOT`, `PYTHON_LOGGING`, `NGINX_ACCESS`, `JSON_LINES`, `GENERIC` (ADR-037) | Sí | Dominio/parsers |

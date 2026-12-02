@@ -15,6 +15,7 @@ from app.api.libraries import router as libraries_router
 from app.api.preview import router as preview_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.core.openapi import configure_openapi
 from app.db.accounts import AccountStore
 from app.db.engine import create_sqlite_engine
 from app.db.repository import SQLitePersistenceGateway
@@ -46,10 +47,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="LogAnalyzer AI",
         version="0.1.0",
         lifespan=lifespan,
-        description=(
-            "API local para analizar logs de forma determinista. "
-            "Cuentas privadas opcionales; no exponer sin configurar seguridad y HTTPS."
-        ),
+        summary="Análisis local y determinista de logs con diagnóstico IA bajo demanda",
+        swagger_ui_parameters={
+            "defaultModelsExpandDepth": 1,
+            "docExpansion": "list",
+            "displayRequestDuration": True,
+            "filter": True,
+            "persistAuthorization": True,
+            "tryItOutEnabled": True,
+        },
     )
     app.state.settings = configured
     register_error_handling(app)
@@ -63,13 +69,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Content-Type", "X-CSRF-Token"]
         if configured.auth_enabled
         else ["Content-Type"],
-        expose_headers=["X-Request-ID", "Location"],
+        expose_headers=["X-Request-ID", "Location", "Content-Disposition"],
         allow_credentials=configured.auth_enabled,
     )
     app.include_router(preview_router, dependencies=[Depends(require_access)])
     app.include_router(analyses_router, prefix=API_PREFIX, dependencies=[Depends(require_access)])
     app.include_router(accounts_router, prefix=API_PREFIX)
     app.include_router(libraries_router, prefix=API_PREFIX)
+    configure_openapi(app, auth_enabled=configured.auth_enabled)
 
     return app
 

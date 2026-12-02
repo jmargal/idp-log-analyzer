@@ -48,6 +48,11 @@ async function main() {
     for (const control of ["diagnose-analysis", "regenerate-diagnosis", "diagnosis-dialog", "confirm-diagnosis", "diagnosis-feedback", "report-diagnosis-meta", "follow-up-section", "follow-up-form", "follow-up-messages", "follow-up-question"]) {
       assert.ok(index.body.includes(`id="${control}"`), control);
     }
+    assert.ok(index.body.includes('id="report-export-format"'));
+    assert.ok(index.body.includes('id="export-report"'));
+    assert.ok(index.body.includes('<option value="html">HTML</option>'));
+    assert.ok(index.body.includes('<option value="pdf">PDF</option>'));
+    assert.ok(index.body.includes('<option value="csv">CSV</option>'));
     assert.equal(index.headers["cache-control"], "no-store");
     assert.equal(index.headers["x-content-type-options"], "nosniff");
     assert.ok(index.headers["content-security-policy"].includes("connect-src 'self' http://127.0.0.1:8123"));
@@ -73,6 +78,39 @@ async function main() {
       }
     }
     const apiScript = await request(server, "/api.js");
+    const chartsScript = await request(server, "/charts.js");
+    assert.equal(chartsScript.status, 200);
+    assert.ok(index.body.includes('src="/charts.js?v=demo-1"'));
+    for (const control of ["dashboard-tab", "dashboard-panel", "dashboard-kpis", "dashboard-trend", "dashboard-skeleton", "severity-donut", "timeline-chart", "http-chart", "compare-trend", "compare-chart", "theme-toggle", "toast-region"]) {
+      assert.ok(index.body.includes(`id="${control}"`), control);
+    }
+    // theme.js se carga sin defer para aplicar el tema antes del primer pintado.
+    assert.ok(index.body.includes('<script src="/theme.js?v=demo-1"></script>'));
+    const themeScript = await request(server, "/theme.js");
+    assert.equal(themeScript.status, 200);
+    for (const [stored, prefersDark, expected] of [["dark", false, "dark"], ["light", true, "light"], [null, true, "dark"], [null, false, "light"], ["otro", false, "light"]]) {
+      const documentElement = { dataset: {} };
+      vm.runInNewContext(themeScript.body, {
+        document: { documentElement },
+        localStorage: { getItem: () => stored },
+        matchMedia: () => ({ matches: prefersDark }),
+      });
+      assert.equal(documentElement.dataset.theme, expected);
+    }
+    const blockedStorage = { dataset: {} };
+    vm.runInNewContext(themeScript.body, { document: { documentElement: blockedStorage }, localStorage: { getItem: () => { throw new Error("bloqueado"); } } });
+    assert.equal(blockedStorage.dataset.theme, "light");
+    const chartsSandbox = {};
+    vm.runInNewContext(chartsScript.body, chartsSandbox);
+    const chartsApi = chartsSandbox.LogAnalyzerCharts;
+    assert.ok(Object.isFrozen(chartsApi));
+    assert.deepEqual([0, 1, 7, 12, 20, 380].map(chartsApi.niceMax), [1, 1, 10, 20, 20, 500]);
+    const summary = (values) => Object.assign({ new: 0, increased: 0, resolved: 0, decreased: 0, error_count_delta: 0 }, values);
+    assert.equal(chartsApi.comparisonTrend(summary({ new: 2, decreased: 1 })), "WORSE");
+    assert.equal(chartsApi.comparisonTrend(summary({ resolved: 1, decreased: 3, increased: 1 })), "BETTER");
+    assert.equal(chartsApi.comparisonTrend(summary({ new: 1, resolved: 1, error_count_delta: 2 })), "WORSE");
+    assert.equal(chartsApi.comparisonTrend(summary({ new: 1, resolved: 1, error_count_delta: -1 })), "BETTER");
+    assert.equal(chartsApi.comparisonTrend(summary({ increased: 1, decreased: 1 })), "STABLE");
     const calls = [];
     let response = { ok: true, status: 200, json: async () => ({ items: [] }) };
     const timeouts = [];
@@ -175,6 +213,27 @@ async function main() {
     response = { ok: false, status: 401, json: async () => ({ error: { code: "AUTH_REQUIRED" } }) };
     await assert.rejects(api.history(), (error) => error.code === "AUTH_REQUIRED");
     assert.equal(expired, true);
+    const binary = { kind: "pdf" };
+    response = {
+      ok: true,
+      status: 200,
+      headers: { get: (name) => name === "Content-Disposition" ? 'attachment; filename="analysis-demo.pdf"' : null },
+      blob: async () => binary,
+    };
+    const downloaded = await api.exportReport("id demo", "pdf");
+    assert.equal(downloaded.blob, binary);
+    assert.equal(downloaded.filename, "analysis-demo.pdf");
+    assert.ok(calls[calls.length - 1].url.endsWith("/id%20demo/report/export?format=pdf"));
+    assert.equal(calls[calls.length - 1].options.headers.Accept, "*/*");
+    const comparison = { summary: { new: 1 }, items: [] };
+    response = { ok: true, status: 200, json: async () => comparison };
+    assert.equal(await api.compare("id demo", "referencia demo"), comparison);
+    const compareCall = calls[calls.length - 1];
+    assert.ok(compareCall.url.endsWith("/id%20demo/compare?baseline_id=referencia+demo"));
+    assert.equal(compareCall.options.method, undefined);
+    assert.equal(compareCall.options.headers["X-CSRF-Token"], undefined);
+    response = { ok: false, status: 404, json: async () => ({ error: { code: "ANALYSIS_NOT_FOUND", message: "No existe.", request_id: "cmp" } }) };
+    await assert.rejects(api.compare("id demo", "otro"), (error) => error.code === "ANALYSIS_NOT_FOUND" && error.requestId === "cmp");
     assert.equal((await request(server, "/config.js", "HEAD")).body, "");
     assert.equal((await request(server, "/docs")).status, 404);
     assert.equal((await request(server, "/package.json")).status, 404);

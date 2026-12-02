@@ -7,7 +7,7 @@
     "start": "node server.js",
     "dev": "node server.js",
     "test": "node test/server.test.js",
-    "check": "node --check public/app.js"
+    "check": "node --check public/app.js && node --check public/charts.js && node --check public/theme.js"
   },
   "engines": {
     "node": ">=12.22"

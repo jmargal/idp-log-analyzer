@@ -81,7 +81,7 @@ async def _handle_validation_error(request: Request, exc: Exception) -> JSONResp
     fields = sorted({".".join(str(part) for part in err.get("loc", ())) for err in exc.errors()})
     code = ErrorCode.INVALID_FIELD
     if request.url.path.startswith("/api/v1/analyses"):
-        if "path.analysis_id" in fields:
+        if {"path.analysis_id", "query.baseline_id"}.intersection(fields):
             code = ErrorCode.INVALID_ANALYSIS_ID
         elif {"query.page", "query.page_size"}.intersection(fields):
             code = ErrorCode.INVALID_PAGINATION

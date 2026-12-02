@@ -40,13 +40,14 @@ def get_diagnosis_gateway(gateway: Gateway) -> DiagnosisGateway:
 
 
 DiagnosisStore = Annotated[DiagnosisGateway, Depends(get_diagnosis_gateway)]
+UUID4_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 
 
 def read_analysis_id(
     analysis_id: Annotated[
         str,
         Path(
-            pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            pattern=UUID4_PATTERN,
             json_schema_extra={"format": "uuid"},
         ),
     ],
@@ -55,6 +56,22 @@ def read_analysis_id(
 
 
 AnalysisID = Annotated[UUID, Depends(read_analysis_id)]
+
+
+def read_baseline_id(
+    baseline_id: Annotated[
+        str,
+        Query(
+            pattern=UUID4_PATTERN,
+            description="Analisis de referencia (anterior) con el que comparar.",
+            json_schema_extra={"format": "uuid"},
+        ),
+    ],
+) -> UUID:
+    return UUID(baseline_id)
+
+
+BaselineID = Annotated[UUID, Depends(read_baseline_id)]
 
 
 def _date(value: str | None) -> datetime | None:
