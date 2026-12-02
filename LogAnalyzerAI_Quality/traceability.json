@@ -1,0 +1,393 @@
+{
+  "specification": "docs/01-funcional/LogAnalyzer_AI_Especificacion_Funcional_v1_0.md",
+  "manual": {
+    "RB-036": "Requisito de redacción del informe: el resultado describe solo el archivo suministrado. Se verifica revisando los textos de la interfaz y la documentación; no tiene un oráculo automatizable.",
+    "RB-061": "Aviso de envío al proveedor externo: diálogo de confirmación de «Diagnosticar con IA» en el frontal y documentación de arranque. Verificado en navegador (UI06); no hay prueba automatizada del texto."
+  },
+  "requirements": {
+    "RB-001": [
+      "tests/unit/test_upload_validation.py::test_missing_log_cannot_be_replaced_by_context",
+      "tests/integration/test_preview.py::test_context_does_not_replace_required_log",
+      "tests/integration/test_preview.py::test_preview_rejects_missing_file",
+      "tests/integration/test_preview.py::test_preview_rejects_duplicate_files"
+    ],
+    "RB-002": [
+      "tests/unit/test_upload_validation.py::test_supported_log_extensions_are_case_insensitive",
+      "tests/unit/test_upload_validation.py::test_unsupported_log_extension_uses_existing_error",
+      "tests/integration/test_preview.py::test_preview_rejects_unsupported_extensions",
+      "tests/integration/test_preview.py::test_preview_checks_content_instead_of_trusting_mime"
+    ],
+    "RB-003": [
+      "tests/unit/test_upload_validation.py::test_exact_contract_limit_is_accepted",
+      "tests/unit/test_upload_validation.py::test_one_byte_over_contract_limit_is_rejected_before_decode",
+      "tests/unit/test_upload_validation.py::test_stream_stops_at_limit_plus_one",
+      "tests/unit/test_upload_validation.py::test_large_stream_is_read_in_fixed_size_chunks",
+      "tests/integration/test_ingestion.py::test_actual_log_byte_limits",
+      "tests/integration/test_preview.py::test_preview_enforces_real_file_size"
+    ],
+    "RB-004": [
+      "tests/unit/test_upload_validation.py::test_binary_and_invalid_text_are_rejected",
+      "tests/unit/test_upload_validation.py::test_bom_is_removed_from_text_but_included_in_original_hash_and_size",
+      "tests/integration/test_preview.py::test_preview_accepts_bom_and_strips_client_paths",
+      "tests/integration/test_preview.py::test_preview_rejects_bad_content",
+      "tests/integration/test_parser_detection.py::test_bom_is_ignored_for_detection"
+    ],
+    "RB-005": [
+      "tests/unit/test_upload_validation.py::test_empty_or_whitespace_files_are_rejected",
+      "tests/contract/test_detector_contract.py::test_blank_input_is_empty_file",
+      "tests/integration/test_parser_detection.py::test_blank_file_is_empty",
+      "tests/unit/test_statistics.py::test_no_events_cannot_form_completed_statistics"
+    ],
+    "RB-006": [
+      "tests/integration/test_ingestion.py::test_each_submission_saves_once_and_is_independent",
+      "tests/unit/test_grouping.py::test_fingerprints_are_stable_but_group_ids_are_new",
+      "tests/integration/test_repository.py::test_duplicate_snapshot_does_not_overwrite"
+    ],
+    "RB-007": [
+      "tests/integration/test_parser_detection.py::test_interleaved_spring_and_python_is_ambiguous",
+      "tests/integration/test_parser_detection.py::test_half_nginx_half_json_is_ambiguous_at_threshold",
+      "tests/contract/test_detector_contract.py::test_auto_with_two_plausible_formats_is_ambiguous"
+    ],
+    "RB-008": [
+      "tests/contract/test_detector_contract.py::test_explicit_format_never_falls_back_to_another_parser",
+      "tests/integration/test_parser_detection.py::test_explicit_wrong_format_is_mismatch_without_fallback",
+      "tests/integration/test_analyses_api.py::test_multiformat_e2e_rejects_mismatches_without_persistence_or_ai",
+      "tests/unit/test_upload_validation.py::test_invalid_format_is_not_changed_to_auto"
+    ],
+    "RB-009": [
+      "tests/contract/test_detector_contract.py::test_auto_detects_the_only_plausible_format",
+      "tests/contract/test_detector_contract.py::test_detection_is_deterministic",
+      "tests/integration/test_parser_detection.py::test_auto_detects_every_fixture_with_its_own_parser",
+      "tests/integration/test_parser_detection.py::test_auto_recognizes_known_formats_after_long_preamble",
+      "tests/integration/test_parser_detection.py::test_coverage_exactly_at_threshold_is_detected"
+    ],
+    "RB-010": [
+      "tests/contract/test_detector_contract.py::test_auto_with_two_plausible_formats_is_ambiguous",
+      "tests/integration/test_parser_detection.py::test_ambiguous_file_can_be_processed_with_explicit_format",
+      "tests/integration/test_parser_detection.py::test_auto_unknown_text_is_generic_without_invented_fields",
+      "tests/integration/test_parser_detection.py::test_coverage_below_threshold_is_generic"
+    ],
+    "RB-011": [
+      "tests/integration/test_parser_detection.py::test_known_limitation_one_foreign_header_early_in_the_file_causes_ambiguity",
+      "tests/integration/test_parser_detection.py::test_known_limitation_single_header_legitimizes_following_free_text",
+      "tests/unit/parsers/test_spring_boot.py::test_custom_java_requires_thread_source_line_and_separator",
+      "tests/unit/parsers/test_json_lines.py::test_pretty_printed_object_produces_no_events"
+    ],
+    "RB-012": [
+      "tests/contract/test_parse_result_contract.py::test_multiline_event_orphan_and_blank_lines_are_counted_separately",
+      "tests/unit/test_statistics.py::test_counts_keep_physical_lines_events_and_groups_separate",
+      "tests/contract/test_normalized_event_contract.py::test_multiline_event_spans_several_physical_lines"
+    ],
+    "RB-013": [
+      "tests/unit/parsers/test_spring_boot.py::test_fixture_stacktrace_matches_matrix_oracle",
+      "tests/unit/parsers/test_spring_boot.py::test_adding_stack_trace_does_not_add_events",
+      "tests/unit/parsers/test_python_logging.py::test_fixture_traceback_matches_matrix_oracle",
+      "tests/unit/parsers/test_python_logging.py::test_adding_traceback_does_not_add_events",
+      "tests/contract/test_parse_result_contract.py::test_adding_continuation_lines_does_not_increase_event_count"
+    ],
+    "RB-014": [
+      "tests/unit/parsers/test_spring_boot.py::test_fixture_orphan",
+      "tests/unit/parsers/test_python_logging.py::test_orphan_lines_before_first_header",
+      "tests/unit/parsers/test_nginx_access.py::test_orphan_and_blank_lines_are_counted",
+      "tests/contract/test_parse_result_contract.py::test_without_events_every_non_blank_line_is_unparsed"
+    ],
+    "RB-015": [
+      "tests/unit/parsers/test_json_lines.py::test_fixture_partial_matches_matrix_oracle",
+      "tests/contract/test_detector_contract.py::test_explicit_format_accepts_partial_parsing",
+      "tests/unit/test_statistics.py::test_quality_warnings_have_exact_physical_coverage"
+    ],
+    "RB-016": [
+      "tests/contract/test_normalized_event_contract.py::test_optional_fields_default_to_none",
+      "tests/contract/test_normalized_event_contract.py::test_missing_timestamp_is_allowed",
+      "tests/unit/parsers/test_json_lines.py::test_absent_timestamp_keeps_event",
+      "tests/unit/parsers/test_nginx_access.py::test_invalid_request_keeps_event_without_http_fields",
+      "tests/unit/parsers/test_spring_boot.py::test_empty_app_bracket_gives_no_service"
+    ],
+    "RB-017": [
+      "tests/contract/test_normalized_event_contract.py::test_normalize_severity",
+      "tests/contract/test_normalized_event_contract.py::test_severity_values_match_contract",
+      "tests/unit/parsers/test_spring_boot.py::test_fatal_is_normalized_to_critical",
+      "tests/unit/parsers/test_python_logging.py::test_levels_are_normalized",
+      "tests/unit/parsers/test_json_lines.py::test_level_normalization"
+    ],
+    "RB-018": [
+      "tests/unit/parsers/test_nginx_access.py::test_status_boundaries",
+      "tests/contract/test_normalized_event_contract.py::test_severity_from_http_status",
+      "tests/unit/parsers/test_nginx_access.py::test_fixture_combined_matches_matrix_oracle"
+    ],
+    "RB-019": [
+      "tests/contract/test_normalized_event_contract.py::test_zoned_timestamp_is_normalized_to_utc_keeping_the_instant",
+      "tests/contract/test_normalized_event_contract.py::test_unzoned_timestamp_keeps_local_time_without_assuming_utc",
+      "tests/unit/parsers/test_spring_boot.py::test_negative_offset_is_converted_to_utc",
+      "tests/unit/parsers/test_json_lines.py::test_naive_timestamp_is_kept_without_zone",
+      "tests/unit/test_statistics.py::test_local_times_are_not_assigned_utc"
+    ],
+    "RB-020": [
+      "tests/unit/test_statistics.py::test_mixed_time_kinds_disable_the_timeline",
+      "tests/unit/test_statistics.py::test_partial_timeline_counts_only_events_with_a_date",
+      "tests/unit/test_statistics.py::test_absent_times_are_not_invented",
+      "tests/unit/test_grouping.py::test_all_groups_lose_their_interval_when_global_time_is_mixed"
+    ],
+    "RB-021": [
+      "tests/contract/test_normalized_event_contract.py::test_multiline_event_spans_several_physical_lines",
+      "tests/contract/test_normalized_event_contract.py::test_invalid_line_range_is_rejected",
+      "tests/contract/test_parse_result_contract.py::test_overlapping_or_unordered_events_are_rejected",
+      "tests/contract/test_parse_result_contract.py::test_events_on_first_and_last_line_are_valid"
+    ],
+    "RB-022": [
+      "tests/unit/parsers/test_json_lines.py::test_fixture_valid_extracts_canonical_and_alias_fields",
+      "tests/unit/parsers/test_json_lines.py::test_canonical_keys_take_priority_over_aliases",
+      "tests/unit/parsers/test_json_lines.py::test_non_object_or_invalid_message_is_unparsed",
+      "tests/unit/parsers/test_json_lines.py::test_fixture_partial_matches_matrix_oracle"
+    ],
+    "RB-023": [
+      "tests/unit/parsers/test_nginx_access.py::test_valid_request_extracts_method_and_path",
+      "tests/unit/parsers/test_nginx_access.py::test_fixture_routes_strips_query_and_keeps_no_sensitive_data",
+      "tests/contract/test_normalized_event_contract.py::test_http_path_with_query_or_fragment_is_rejected",
+      "tests/integration/test_ingestion.py::test_http_paths_queries_and_route_collisions_are_safe"
+    ],
+    "RB-024": [
+      "tests/contract/test_normalized_event_contract.py::test_only_warn_error_critical_are_issues",
+      "tests/unit/test_grouping.py::test_no_issue_groups_for_other_levels",
+      "tests/unit/test_grouping.py::test_equivalent_issues_merge_and_other_levels_do_not_form_groups",
+      "tests/contract/test_group_fingerprint_contract.py::test_only_issue_severities_can_have_fingerprints"
+    ],
+    "RB-025": [
+      "tests/unit/test_grouping.py::test_fingerprints_are_stable_but_group_ids_are_new",
+      "tests/unit/test_grouping.py::test_real_parser_examples_keep_fingerprints_when_occurrences_double",
+      "tests/unit/test_grouping.py::test_group_times_are_comparable_and_not_input_order_dependent",
+      "tests/contract/test_group_fingerprint_contract.py::test_canonical_serialization_has_fixed_order_and_explicit_nulls"
+    ],
+    "RB-026": [
+      "tests/unit/test_grouping.py::test_declared_ids_and_uuid_are_normalized",
+      "tests/unit/test_grouping.py::test_uncertain_or_significant_text_is_preserved",
+      "tests/unit/test_grouping.py::test_variables_must_be_declared_explicitly",
+      "tests/contract/test_group_fingerprint_contract.py::test_pre_normalized_volatile_values_share_the_same_key"
+    ],
+    "RB-027": [
+      "tests/contract/test_group_fingerprint_contract.py::test_each_discriminant_changes_the_fingerprint",
+      "tests/contract/test_group_fingerprint_contract.py::test_http_statuses_and_meaningful_numbers_are_not_erased",
+      "tests/unit/test_grouping.py::test_discriminants_keep_groups_separate",
+      "tests/unit/test_grouping.py::test_different_http_statuses_never_merge"
+    ],
+    "RB-028": [
+      "tests/unit/test_grouping.py::test_significant_message_differences_never_merge",
+      "tests/unit/test_grouping.py::test_uncertain_path_parameters_remain_distinct",
+      "tests/unit/test_grouping.py::test_uuid_path_segments_merge_but_numeric_paths_do_not"
+    ],
+    "RB-029": [
+      "tests/unit/test_grouping.py::test_fingerprint_is_independent_of_the_analysis_identity",
+      "tests/unit/test_statistics.py::test_groups_from_multiple_analyses_are_rejected",
+      "tests/contract/test_analysis_snapshot_contract.py::test_group_identity_and_fingerprint_are_unique_per_analysis",
+      "tests/integration/test_repository.py::test_group_filters_use_full_exception_and_do_not_mix_analyses"
+    ],
+    "RB-030": [
+      "tests/contract/test_analysis_snapshot_contract.py::test_up_to_three_samples_are_supported",
+      "tests/integration/test_ingestion.py::test_first_three_occurrences_are_kept_without_losing_counts",
+      "tests/integration/test_persistence.py::test_three_samples_are_allowed_but_a_fourth_is_rejected",
+      "tests/unit/test_grouping.py::test_absent_or_incomplete_group_dates_are_not_invented"
+    ],
+    "RB-031": [
+      "tests/unit/test_statistics.py::test_groups_must_cover_the_recognized_issues",
+      "tests/unit/test_statistics.py::test_group_counts_must_match_by_severity",
+      "tests/unit/test_statistics.py::test_duplicate_groups_are_not_counted_as_unique",
+      "tests/contract/test_analysis_snapshot_contract.py::test_inconsistent_statistics_are_rejected"
+    ],
+    "RB-032": [
+      "tests/unit/test_statistics.py::test_counts_keep_physical_lines_events_and_groups_separate",
+      "tests/unit/test_statistics.py::test_all_seven_levels_are_counted_without_inventing_issues",
+      "tests/contract/test_parse_result_contract.py::test_multiline_event_orphan_and_blank_lines_are_counted_separately"
+    ],
+    "RB-033": [
+      "tests/unit/test_statistics.py::test_every_http_status_family_has_an_explicit_denominator",
+      "tests/unit/test_statistics.py::test_partial_timeline_counts_only_events_with_a_date",
+      "tests/contract/test_analysis_snapshot_contract.py::test_http_summary_contract"
+    ],
+    "RB-034": [
+      "tests/unit/test_statistics.py::test_http_is_absent_without_statuses",
+      "tests/unit/test_statistics.py::test_mixed_time_kinds_disable_the_timeline",
+      "tests/unit/test_statistics.py::test_information_only_has_zero_groups_and_zero_timeline_issues"
+    ],
+    "RB-035": [
+      "tests/unit/test_statistics.py::test_quality_warnings_have_exact_physical_coverage",
+      "tests/unit/test_statistics.py::test_missing_all_dates_has_an_explicit_coverage_warning",
+      "tests/unit/test_statistics.py::test_clean_zoned_input_has_no_quality_warning",
+      "tests/integration/test_preview.py::test_preview_unknown_text_warns_without_inventing_issues"
+    ],
+    "RB-036": [],
+    "RB-037": [
+      "tests/unit/test_upload_validation.py::test_context_is_really_optional_and_format_defaults_to_auto",
+      "tests/unit/test_sanitization.py::test_absent_context_stays_absent",
+      "tests/integration/test_analyses_api.py::test_diagnose_supports_optional_context_and_insufficient_evidence"
+    ],
+    "RB-038": [
+      "tests/integration/test_preview.py::test_preview_rejects_duplicate_or_unknown_fields",
+      "tests/integration/test_preview.py::test_preview_rejects_context_as_a_text_field",
+      "tests/contract/test_ai_provider_contract.py::test_context_from_another_analysis_is_rejected"
+    ],
+    "RB-039": [
+      "tests/unit/test_upload_validation.py::test_context_must_have_md_extension",
+      "tests/unit/test_upload_validation.py::test_attached_empty_context_is_not_treated_as_absent",
+      "tests/unit/test_upload_validation.py::test_invalid_context_limit_rejects_the_whole_validated_input",
+      "tests/integration/test_ingestion.py::test_actual_context_byte_limits",
+      "tests/integration/test_analyses_api.py::test_invalid_context_rejects_the_whole_upload"
+    ],
+    "RB-040": [
+      "tests/unit/test_upload_validation.py::test_plain_markdown_is_preserved_without_executing_or_following_links",
+      "tests/unit/test_sanitization.py::test_context_keeps_full_validated_markdown_and_hashes_expanded_output"
+    ],
+    "RB-041": [
+      "tests/unit/test_upload_validation.py::test_plain_markdown_is_preserved_without_executing_or_following_links",
+      "tests/unit/test_sanitization.py::test_markdown_is_data_without_network_processes_or_writes",
+      "tests/integration/test_preview.py::test_preview_can_transport_untrusted_text_without_html_response"
+    ],
+    "RB-042": [
+      "tests/integration/test_ingestion.py::test_context_does_not_change_facts_and_is_treated_as_data",
+      "tests/integration/test_preview.py::test_markdown_does_not_change_fingerprints_or_statistics",
+      "tests/unit/test_upload_validation.py::test_context_does_not_change_parser_fingerprints_or_statistics",
+      "tests/integration/test_analyses_api.py::test_multiformat_e2e_preserves_facts_with_optional_context"
+    ],
+    "RB-043": [
+      "tests/contract/test_ai_provider_contract.py::test_context_only_hypothesis_remains_distinct_from_observed_evidence",
+      "tests/contract/test_ai_provider_contract.py::test_hypothesis_without_observed_evidence_cannot_be_presented_as_log_supported"
+    ],
+    "RB-044": [
+      "tests/unit/test_sanitization.py::test_context_uses_sanitized_hash_original_size_and_safe_filename",
+      "tests/contract/test_analysis_snapshot_contract.py::test_optional_context_is_sanitized_and_does_not_change_facts",
+      "tests/integration/test_persistence.py::test_delete_analysis_cascades_without_affecting_another"
+    ],
+    "RB-045": [
+      "tests/integration/test_analyses_api.py::test_diagnose_is_the_only_operation_that_calls_the_provider_and_force_is_explicit",
+      "tests/integration/test_analyses_api.py::test_stored_diagnosis_is_read_not_generated",
+      "tests/integration/test_ingestion.py::test_spring_boot_is_persisted_without_diagnosis",
+      "tests/unit/test_config.py::test_ai_provider_configuration_is_explicit_and_does_not_call_network"
+    ],
+    "RB-046": [
+      "tests/unit/test_ai_diagnosis.py::test_evidence_selection_prioritizes_severity_without_changing_the_source",
+      "tests/unit/test_ai_diagnosis.py::test_prompt_projects_only_required_data_with_separate_trusted_instructions",
+      "tests/unit/test_ai_diagnosis.py::test_default_and_configured_limits_use_frequency_and_stable_uuid_ties",
+      "tests/integration/test_gemini_provider.py::test_prompt_limit_before_network"
+    ],
+    "RB-047": [
+      "tests/contract/test_ai_provider_contract.py::test_nominal_content_preserves_the_public_diagnosis_fields",
+      "tests/contract/test_ai_provider_contract.py::test_invalid_or_oversized_output_has_only_a_safe_error",
+      "tests/integration/test_gemini_provider.py::test_unrequested_content_and_invalid_c5_are_rejected",
+      "tests/integration/test_openai_fallback.py::test_invalid_or_refused_completion_never_becomes_a_diagnosis"
+    ],
+    "RB-048": [
+      "tests/contract/test_ai_provider_contract.py::test_hypothesis_without_observed_evidence_cannot_be_presented_as_log_supported",
+      "tests/contract/test_ai_provider_contract.py::test_empty_out_of_range_or_unsubstantiated_content_is_rejected"
+    ],
+    "RB-049": [
+      "tests/contract/test_ai_provider_contract.py::test_foreign_or_invented_group_ids_are_rejected",
+      "tests/contract/test_ai_provider_contract.py::test_repeated_references_are_rejected",
+      "tests/contract/test_ai_provider_contract.py::test_completion_revalidates_references_and_keeps_operational_time_in_utc",
+      "tests/integration/test_analyses_api.py::test_diagnose_rejects_adversarial_group_references"
+    ],
+    "RB-050": [
+      "tests/contract/test_ai_provider_contract.py::test_no_incidents_accepts_only_insufficient_evidence_without_invented_hypotheses",
+      "tests/unit/test_ai_diagnosis.py::test_fake_with_no_incidents_does_not_invent_problems",
+      "tests/integration/test_analyses_api.py::test_diagnose_supports_optional_context_and_insufficient_evidence"
+    ],
+    "RB-051": [
+      "tests/integration/test_analyses_api.py::test_diagnose_fake_generates_and_reuses_stored_result",
+      "tests/integration/test_diagnosis.py::test_service_completes_and_cache_works_when_provider_is_disabled",
+      "tests/integration/test_diagnosis.py::test_successful_force_replaces_result_with_no_automatic_extra_calls",
+      "tests/integration/test_diagnosis.py::test_corrupt_cached_result_is_rejected_without_new_provider_call"
+    ],
+    "RB-052": [
+      "tests/integration/test_diagnosis.py::test_each_safe_provider_failure_is_persisted_without_changing_facts",
+      "tests/integration/test_diagnosis.py::test_service_timeout_also_bounds_an_uncooperative_async_provider",
+      "tests/integration/test_analyses_api.py::test_diagnose_provider_errors_preserve_facts_and_failed_can_retry",
+      "tests/unit/test_ai_diagnosis.py::test_fake_failure_scenarios_preserve_the_snapshot"
+    ],
+    "RB-053": [
+      "tests/contract/test_ai_provider_contract.py::test_protocol_supports_an_async_offline_implementation",
+      "tests/unit/test_config.py::test_gemini_configuration_is_opt_in",
+      "tests/integration/test_openai_fallback.py::test_fallback_is_lazy_and_metadata_tracks_the_provider_that_succeeded",
+      "tests/integration/test_openai_fallback.py::test_follow_up_factory_selects_fake_without_configuration"
+    ],
+    "RB-054": [
+      "tests/integration/test_analyses_api.py::test_diagnose_prompt_injection_remains_untrusted_data",
+      "tests/unit/test_ai_diagnosis.py::test_prompt_injection_stays_in_data_and_cannot_change_the_fake",
+      "tests/unit/test_ai_diagnosis.py::test_prompt_json_preserves_unicode_without_confusing_data_with_roles",
+      "tests/unit/test_ai_followup.py::test_follow_up_provider_uses_strict_schema_and_no_tools"
+    ],
+    "RB-055": [
+      "tests/integration/test_ingestion.py::test_ingestion_uses_no_network_and_retains_no_original_file",
+      "tests/integration/test_analyses_api.py::test_parser_failure_closes_temporary_files",
+      "tests/contract/test_analysis_snapshot_contract.py::test_raw_or_unrelated_fields_cannot_cross_the_boundary",
+      "tests/integration/test_persistence.py::test_initial_upgrade_creates_only_the_contractual_tables"
+    ],
+    "RB-056": [
+      "tests/unit/test_sanitization.py::test_redacts_known_secrets",
+      "tests/unit/test_sanitization.py::test_redacts_valid_ip_addresses",
+      "tests/unit/test_sanitization.py::test_redacts_authorization_and_cookie_values",
+      "tests/unit/test_sanitization.py::test_redacts_before_truncating",
+      "tests/integration/test_analyses_api.py::test_google_credentials_are_redacted_before_preview_storage_and_prompt",
+      "tests/integration/test_ingestion.py::test_all_persistible_texts_are_sanitized_without_regrouping"
+    ],
+    "RB-057": [
+      "tests/unit/parsers/test_json_lines.py::test_robust_against_adversarial_input",
+      "tests/unit/parsers/test_spring_boot.py::test_robust_against_adversarial_input",
+      "tests/unit/parsers/test_json_lines.py::test_malicious_message_is_kept_as_plain_text",
+      "tests/integration/test_parser_detection.py::test_generic_parser_conforms_and_handles_adversarial_text",
+      "tests/unit/test_upload_validation.py::test_unsafe_basename_is_rejected_without_reflecting_it"
+    ],
+    "RB-058": [
+      "tests/integration/test_error_envelope.py::test_unexpected_error_hides_internals",
+      "tests/integration/test_error_envelope.py::test_validation_error_is_wrapped_without_echoing_input",
+      "tests/unit/test_config.py::test_api_key_is_not_exposed_in_repr",
+      "tests/integration/test_repository.py::test_failed_delete_rolls_back_cascades_and_hides_driver_message",
+      "tests/integration/test_analyses_api.py::test_diagnose_storage_errors_are_safe_500"
+    ],
+    "RB-059": [
+      "tests/integration/test_persistence.py::test_delete_analysis_cascades_without_affecting_another",
+      "tests/integration/test_diagnosis.py::test_missing_or_foreign_analysis_never_calls_provider_or_changes_its_state",
+      "tests/integration/test_repository.py::test_group_filters_use_full_exception_and_do_not_mix_analyses",
+      "tests/integration/test_accounts_api.py::test_history_and_children_are_not_accessible_by_other_user"
+    ],
+    "RB-060": [
+      "tests/integration/test_error_envelope.py::test_untrusted_host_is_rejected_before_routes",
+      "tests/integration/test_analyses_api.py::test_foreign_host_cannot_create_or_read_local_history",
+      "tests/integration/test_analyses_api.py::test_cors_is_restricted_and_exposes_location",
+      "tests/integration/test_accounts_api.py::test_authentication_protects_every_analysis_operation",
+      "tests/unit/test_config.py::test_defaults_are_safe"
+    ],
+    "RB-061": [],
+    "RB-062": [
+      "tests/integration/test_analyses_api.py::test_ids_are_canonical_v4",
+      "tests/integration/test_analyses_api.py::test_missing_analysis_is_not_a_missing_route",
+      "tests/contract/test_ai_provider_contract.py::test_request_requires_a_canonical_v4_analysis_identity"
+    ],
+    "RB-063": [
+      "tests/contract/test_analysis_dtos.py::test_detail_and_report_keep_the_diagnosis_absence_explicit",
+      "tests/integration/test_diagnosis.py::test_each_safe_provider_failure_is_persisted_without_changing_facts",
+      "tests/integration/test_repository.py::test_history_reads_diagnosis_without_modifying_snapshot"
+    ],
+    "RB-064": [
+      "tests/integration/test_analyses_api.py::test_report_caps_at_fifty_groups_and_reads_do_not_reprocess",
+      "tests/integration/test_analyses_api.py::test_stored_diagnosis_is_read_not_generated",
+      "tests/integration/test_analyses_api.py::test_report_export_formats_include_stored_diagnosis_without_ai_call"
+    ],
+    "RB-065": [
+      "tests/integration/test_persistence.py::test_delete_analysis_cascades_without_affecting_another",
+      "tests/integration/test_persistence.py::test_delete_group_cascades_only_its_samples",
+      "tests/integration/test_repository.py::test_delete_is_atomic_and_idempotent",
+      "tests/integration/test_analyses_api.py::test_create_read_report_and_delete"
+    ],
+    "RB-066": [
+      "tests/integration/test_persistence.py::test_partial_graph_is_rolled_back_on_failure",
+      "tests/integration/test_repository.py::test_late_branch_failure_rolls_back_every_new_row",
+      "tests/integration/test_ingestion.py::test_last_branch_sql_failure_rolls_back_the_new_analysis",
+      "tests/integration/test_analyses_api.py::test_storage_failures_are_safe_and_transactional",
+      "tests/integration/test_diagnosis.py::test_persistence_failures_never_appear_as_success"
+    ],
+    "RB-067": [
+      "tests/integration/test_ingestion.py::test_ingestion_uses_no_network_and_retains_no_original_file",
+      "tests/unit/test_sanitization.py::test_markdown_is_data_without_network_processes_or_writes",
+      "tests/integration/test_persistence.py::test_alembic_cli_uses_settings_without_touching_user_data",
+      "tests/integration/test_preview.py::test_preview_never_creates_a_database"
+    ]
+  }
+}

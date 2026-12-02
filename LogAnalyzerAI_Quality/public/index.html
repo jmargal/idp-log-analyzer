@@ -54,6 +54,7 @@
         <article data-gate="quality"><span>Calidad estática</span><strong>Pendiente</strong><small>Sin ejecutar</small></article>
         <article data-gate="frontend"><span>Frontal</span><strong>Pendiente</strong><small>Sin ejecutar</small></article>
         <article data-gate="performance"><span>Rendimiento</span><strong>Pendiente</strong><small>Sin medir</small></article>
+        <article data-gate="traceability"><span>Trazabilidad</span><strong>Pendiente</strong><small>Sin ejecutar</small></article>
       </div>
     </section>
 
@@ -73,6 +74,7 @@
           <button data-check="quality"><span class="action-icon">✓</span><span><strong>Lint y tipos</strong><small>Ruff, formato y mypy</small></span><b>›</b></button>
           <button data-check="frontend"><span class="action-icon">JS</span><span><strong>Tests frontal</strong><small>Pruebas y sintaxis</small></span><b>›</b></button>
           <button data-check="performance"><span class="action-icon">↗</span><span><strong>Rendimiento</strong><small>Benchmark sintético</small></span><b>›</b></button>
+          <button data-check="traceability"><span class="action-icon">RB</span><span><strong>Trazabilidad RB</strong><small>Pruebas por requisito</small></span><b>›</b></button>
         </div>
         <div class="run-state">
           <span id="status-dot" class="status-dot"></span>
@@ -149,6 +151,39 @@
           </table>
         </div>
         <p id="performance-notice" class="notice">El resultado depende del equipo y no representa un SLA.</p>
+      </article>
+    </section>
+
+    <section class="panel trace-panel" aria-labelledby="trace-title">
+      <div class="panel-heading">
+        <div><p class="section-label">Trazabilidad</p><h2 id="trace-title">Matriz requisito → prueba</h2></div>
+        <div class="output-actions">
+          <span id="trace-badge" class="badge">Sin datos</span>
+          <button id="trace-export" class="text-button" type="button" disabled>Exportar CSV</button>
+        </div>
+      </div>
+      <p id="trace-note" class="chart-note">Reglas de negocio de la especificación funcional enlazadas a pruebas automatizadas reales.</p>
+      <div id="trace-stats" class="trace-stats" aria-live="polite">
+        <div class="tone-total"><small>Requisitos</small><strong id="trace-total">—</strong></div>
+        <div class="tone-passed"><small>Verificados</small><strong id="trace-passed">—</strong></div>
+        <div class="tone-failed"><small>Fallidos</small><strong id="trace-failed">—</strong></div>
+        <div class="tone-pending"><small>Sin ejecutar</small><strong id="trace-pending">—</strong></div>
+        <div class="tone-manual"><small>Manuales</small><strong id="trace-manual">—</strong></div>
+        <div class="tone-total"><small>Casos de prueba</small><strong id="trace-cases">—</strong></div>
+      </div>
+      <ul class="trace-legend" aria-label="Leyenda de estados">
+        <li class="st-passed">Verificado</li><li class="st-failed">Fallido</li><li class="st-pending">Sin ejecutar</li>
+        <li class="st-manual">Manual</li><li class="st-broken">Traza rota</li><li class="st-uncovered">Sin pruebas</li>
+      </ul>
+      <div id="trace-grid" class="trace-grid"><p class="empty-chart">Cargando la matriz de trazabilidad…</p></div>
+      <article id="trace-detail" class="trace-detail" aria-live="polite" hidden>
+        <header>
+          <span id="trace-detail-status" class="trace-pill"></span>
+          <div><p id="trace-detail-section" class="section-label"></p><h3 id="trace-detail-title"></h3></div>
+        </header>
+        <p id="trace-detail-description" class="trace-description"></p>
+        <p id="trace-detail-manual" class="trace-manual" hidden></p>
+        <ul id="trace-detail-tests" class="trace-tests"></ul>
       </article>
     </section>
 

@@ -17,6 +17,7 @@ let previewData = null;
 let currentPage = 1;
 let groupPage = 1;
 let timelinePage = 1;
+let heatmapMetric = "issues";
 let busy = false;
 let analysisData = null;
 let activeAnalysisId = null;
@@ -470,7 +471,7 @@ function resetExtendedResults() {
   selectView("events");
   for (const tab of document.querySelectorAll("[data-view]")) tab.disabled = true;
   for (const id of ["analysis-meta", "quality-warnings"]) byId(id).hidden = true;
-  for (const id of ["warning-list", "group-rows", "timeline-rows", "http-route-rows", "context-details", "severity-donut", "timeline-chart", "http-chart"]) byId(id).replaceChildren();
+  for (const id of ["warning-list", "group-rows", "timeline-rows", "http-route-rows", "context-details", "severity-donut", "timeline-chart", "heatmap-chart", "http-chart"]) byId(id).replaceChildren();
   byId("context-markdown").textContent = "";
   byId("group-total").textContent = "0";
   byId("group-search").value = "";
@@ -579,6 +580,20 @@ function shortTime(value) {
   return match ? `${match[2]}/${match[1]} ${match[3]}` : displayTime(value);
 }
 
+function renderHeatmap() {
+  if (!previewData && !analysisData) return;
+  const timeline = (analysisData || previewData).statistics.timeline;
+  const chart = byId("heatmap-chart");
+  chart.hidden = !timeline;
+  byId("heatmap-empty").hidden = Boolean(timeline);
+  byId("heatmap-meta").textContent = timeline ? `Suma de intervalos por hora / ${timeline.timezone_mode === "UTC" ? "UTC" : "hora local"}` : "";
+  for (const button of document.querySelectorAll("[data-heatmap-metric]")) button.setAttribute("aria-pressed", String(button.dataset.heatmapMetric === heatmapMetric));
+  chart.classList.toggle("heat-events", heatmapMetric === "events");
+  if (!timeline) { chart.replaceChildren(); return; }
+  const unit = heatmapMetric === "issues" ? "incidencias" : "eventos";
+  charts.heatmap(chart, charts.heatmapMatrix(timeline.points, heatmapMetric), { unit, label: `Mapa de calor de ${unit} por dia y hora` });
+}
+
 function renderStatisticsCharts(stats) {
   const counts = stats.severity_counts;
   charts.donut(byId("severity-donut"), levels.filter((level) => counts[level]).map((level) => ({ label: level, value: counts[level], className: `level-${level.toLowerCase()}` })), { centerLabel: "eventos", label: "Distribucion de eventos por nivel" });
@@ -590,6 +605,7 @@ function renderStatisticsCharts(stats) {
     const series = (label, key, className) => ({ label, className, area: true, points: timeline.points.map((point) => ({ y: point[key], label: `${shortTime(point.start)}: ${point[key]} ${label.toLowerCase()}` })) });
     charts.lineChart(byId("timeline-chart"), [series("Eventos", "events", "series-events"), series("Incidencias", "issues", "series-issues")], { xLabels: timeline.points.map((point) => shortTime(point.start)), label: "Eventos e incidencias por intervalo" });
   }
+  renderHeatmap();
   const http = stats.http_summary;
   if (!http) return;
   const classes = element("div");
@@ -716,6 +732,9 @@ byId("group-previous").addEventListener("click", () => { groupPage -= 1; if (ana
 byId("group-next").addEventListener("click", () => { groupPage += 1; if (analysisData) loadIssues(); else renderGroups(); });
 byId("timeline-previous").addEventListener("click", () => { timelinePage -= 1; renderTimeline(); });
 byId("timeline-next").addEventListener("click", () => { timelinePage += 1; renderTimeline(); });
+for (const button of document.querySelectorAll("[data-heatmap-metric]")) {
+  button.addEventListener("click", () => { heatmapMetric = button.dataset.heatmapMetric; renderHeatmap(); });
+}
 byId("close-group-dialog").addEventListener("click", () => byId("group-dialog").close());
 byId("copy-fingerprint").addEventListener("click", async () => { try { await navigator.clipboard.writeText(byId("group-fingerprint").textContent); byId("copy-status").textContent = "Copiada"; } catch (error) { byId("copy-status").textContent = "No se pudo copiar"; } });
 byId("download-context").addEventListener("click", () => { if (previewData && previewData.context) downloadText(previewData.context.sanitized_markdown, previewData.context.filename, "text/markdown;charset=utf-8"); });

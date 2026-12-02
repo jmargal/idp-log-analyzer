@@ -73,6 +73,17 @@ antes/ahora de las incidencias que más varían. En **Informe**, el diagnóstico
 se presenta en tarjetas: resumen, hipótesis con barra de confianza,
 recomendaciones por prioridad y referencias que abren la incidencia citada.
 
+**Mapa de calor por día y hora.** También en **Estadísticas**, una rejilla de días ×
+24 horas muestra dónde se concentran las incidencias o, con el selector, los eventos.
+Suma los intervalos de 15 minutos que ya devuelve la API (`statistics.timeline`), así que
+no cambia el backend ni el contrato. Respeta la hora del log: UTC si las fechas tienen zona
+y hora local sin desplazar si no la tienen. Muestra como máximo los últimos 14 días e indica
+la hora pico. La intensidad usa una escala de raíz cuadrada para que un pico no aplane el
+resto. Sin fechas comparables no se dibuja. Para verlo con contenido, previsualiza
+[nginx_semana.log](../LogAnalyzerAI_Copilot_Starter/examples/nginx_semana.log): una semana
+sintética con un despliegue fallido el martes a las 10 h, un pico de 404 el jueves a las 15 h y
+errores nocturnos a las 02 h.
+
 Los gráficos están en `public/charts.js`: SVG y barras HTML generados sin
 librerías externas, porque la CSP solo permite scripts y estilos propios. Los
 colores dependen de clases CSS y los anchos se fijan mediante CSSOM; los valores
@@ -173,7 +184,7 @@ Reinicia cada proceso cuando cambies sus variables. Node las lee del entorno del
 - `public/`: interfaz y recursos locales; mensajes insertados con `textContent`, sin interpretar HTML del log.
 - `server.js`: servidor estático basado en `serve-handler`, configuración pública, CSP y respuestas no-store. No expone archivos del proyecto fuera de `public/` ni lista carpetas.
 - `public/api.js`: cliente de analisis, diagnostico, seguimiento y cuentas; credenciales/CSRF solo para sesion activa y rutas de autenticacion, sin cache HTTP ni reintentos automaticos. Timeout de30 segundos y300 para operaciones IA; errores seguros.
-- `public/charts.js`: gráficos SVG/HTML sin dependencias (circular, líneas/áreas, barras apiladas y emparejadas) y funciones puras `niceMax` y `comparisonTrend`, cubiertas por las pruebas.
+- `public/charts.js`: gráficos SVG/HTML sin dependencias (circular, líneas/áreas, barras apiladas y emparejadas, mapa de calor) y funciones puras `niceMax`, `comparisonTrend`, `heatmapMatrix` y `heatLevel`, cubiertas por las pruebas.
 - `test/server.test.js`: pruebas HTTP del servidor, recursos, configuración, cabeceras, aislamiento y cliente API con fetch simulado, incluidos `204`, `409`, errores de red y AbortError nativo. No necesita la API en ejecución.
 - `package.json` y `package-lock.json`: comandos y dependencia reproducible, separados del proyecto Python.
 

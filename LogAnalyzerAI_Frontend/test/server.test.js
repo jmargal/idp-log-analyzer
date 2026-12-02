@@ -81,7 +81,7 @@ async function main() {
     const chartsScript = await request(server, "/charts.js");
     assert.equal(chartsScript.status, 200);
     assert.ok(index.body.includes('src="/charts.js?v=demo-1"'));
-    for (const control of ["dashboard-tab", "dashboard-panel", "dashboard-kpis", "dashboard-trend", "dashboard-skeleton", "severity-donut", "timeline-chart", "http-chart", "compare-trend", "compare-chart", "theme-toggle", "toast-region"]) {
+    for (const control of ["dashboard-tab", "dashboard-panel", "dashboard-kpis", "dashboard-trend", "dashboard-skeleton", "severity-donut", "timeline-chart", "heatmap-chart", "http-chart", "compare-trend", "compare-chart", "theme-toggle", "toast-region"]) {
       assert.ok(index.body.includes(`id="${control}"`), control);
     }
     // theme.js se carga sin defer para aplicar el tema antes del primer pintado.
@@ -111,6 +111,28 @@ async function main() {
     assert.equal(chartsApi.comparisonTrend(summary({ new: 1, resolved: 1, error_count_delta: 2 })), "WORSE");
     assert.equal(chartsApi.comparisonTrend(summary({ new: 1, resolved: 1, error_count_delta: -1 })), "BETTER");
     assert.equal(chartsApi.comparisonTrend(summary({ increased: 1, decreased: 1 })), "STABLE");
+    const heatPoints = [
+      { start: "2026-10-29T10:15:00Z", events: 4, issues: 1 },
+      { start: "2026-10-28T10:00:00Z", events: 3, issues: 2 },
+      { start: "2026-10-28T10:45:00Z", events: 1, issues: 1 },
+      { start: "2026-10-28T23:45:00", events: 2, issues: 0 },
+      { start: "sin-fecha", events: 9, issues: 9 },
+    ];
+    const heat = chartsApi.heatmapMatrix(heatPoints, "issues");
+    assert.deepEqual(Array.from(heat.rows, (row) => row.day), ["2026-10-28", "2026-10-29"]);
+    assert.equal(heat.rows[0].label, "mie 28/10");
+    assert.equal(heat.rows[0].values[10], 3, "suma los intervalos de 15 minutos de la misma hora");
+    assert.equal(heat.rows[0].events[23], 2, "la hora local sin zona no se desplaza");
+    assert.equal(heat.total, 4, "ignora intervalos sin fecha reconocible");
+    assert.deepEqual([heat.max, heat.peak.day, heat.peak.hour], [3, "2026-10-28", 10]);
+    assert.equal(chartsApi.heatmapMatrix(heatPoints, "events").peak.value, 4);
+    const limited = chartsApi.heatmapMatrix(heatPoints, "issues", 1);
+    assert.deepEqual([limited.rows.length, limited.rows[0].day, limited.hiddenDays], [1, "2026-10-29", 1]);
+    assert.equal(chartsApi.heatmapMatrix([], "issues").peak.day, null);
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map((value) => chartsApi.heatLevel(value, 16)), [0, 1, 2, 2, 2, 3]);
+    assert.deepEqual([9, 10, 16, 99].map((value) => chartsApi.heatLevel(value, 16)), [3, 4, 4, 4]);
+    assert.equal(chartsApi.heatLevel(1, 100), 1, "un valor positivo nunca parece vacio");
+    assert.equal(chartsApi.heatLevel(3, 0), 0);
     const calls = [];
     let response = { ok: true, status: 200, json: async () => ({ items: [] }) };
     const timeouts = [];

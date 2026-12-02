@@ -41,6 +41,28 @@ ejecuciones locales sobre los mismos fixtures sintéticos. La cobertura identifi
 líneas ejecutadas durante las pruebas; no equivale por sí sola a corrección
 funcional.
 
+## Matriz requisito → prueba
+
+El panel **Matriz requisito → prueba** enlaza las 67 reglas de negocio (RB-001…RB-067)
+de la [especificación funcional](../LogAnalyzerAI_Copilot_Starter/docs/01-funcional/LogAnalyzer_AI_Especificacion_Funcional_v1_0.md)
+con pruebas automatizadas reales del backend:
+
+- El mapeo vive en [traceability.json](traceability.json). Títulos y apartados se leen de la
+  especificación, así que no se duplican. Las RB sin oráculo automatizable figuran como
+  **Manual**, con su justificación (actualmente RB-036 y RB-061).
+- **Trazabilidad RB** ejecuta solo las pruebas enlazadas (unas 230 funciones, unos 640 casos y
+  2 minutos aproximadamente). Les pasa la selección a pytest mediante un archivo `@` y guarda el
+  resultado JUnit en `reports/junit.xml`. Las comprobaciones de backend, cobertura y suite
+  completa también actualizan ese informe.
+- Cada requisito aparece como **Verificado**, **Fallido**, **Sin ejecutar**, **Manual**,
+  **Traza rota** (la prueba citada ya no existe) o **Sin pruebas**. Al pulsar una celda se ven
+  sus pruebas y casos parametrizados; **Exportar CSV** descarga la matriz como evidencia.
+- `npm test` comprueba que el mapeo real cubre las 67 RB y que no cita pruebas inexistentes:
+  renombrar o borrar una prueba enlazada hace fallar la consola.
+
+Para enlazar una prueba nueva, añade `tests/ruta/test_archivo.py::test_nombre` a la RB
+correspondiente en `traceability.json` y ejecuta `npm test`.
+
 ## Pruebas de la consola
 
 ```powershell

@@ -31,6 +31,8 @@
 
 Las bandas de RB son ayudas de navegación, **no sustituyen la lectura de los IDs precisos** en [el documento funcional](../01-funcional/LogAnalyzer_AI_Especificacion_Funcional_v1_0.md) para cada test o cambio.
 
+La trazabilidad precisa RB → prueba está en [traceability.json](../../../LogAnalyzerAI_Quality/traceability.json) y se consulta en el panel **Matriz requisito → prueba** de la [consola de calidad](../../../LogAnalyzerAI_Quality/README.md#matriz-requisito--prueba), que ejecuta las pruebas enlazadas y marca cada RB como verificada, fallida, manual o con traza rota.
+
 ## Índice rápido de decisiones frecuentes
 
 - Formato e ingestión: RB-001..023 + API-01.

@@ -5,17 +5,23 @@ const EventEmitter = require("events");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
+const traceability = require("./traceability");
 
 const QUALITY_ROOT = __dirname;
 const DEFAULT_BACKEND_ROOT = path.resolve(QUALITY_ROOT, "..", "LogAnalyzerAI_Copilot_Starter");
 const DEFAULT_FRONTEND_ROOT = path.resolve(QUALITY_ROOT, "..", "LogAnalyzerAI_Frontend");
 const REPORTS_ROOT = path.join(QUALITY_ROOT, "reports");
+const TRACEABILITY_PATH = path.join(QUALITY_ROOT, "traceability.json");
 const MAX_OUTPUT = 500000;
 
 function createQualityServer(options = {}) {
   const backendRoot = options.backendRoot || DEFAULT_BACKEND_ROOT;
   const frontendRoot = options.frontendRoot || DEFAULT_FRONTEND_ROOT;
   const reportsRoot = options.reportsRoot || REPORTS_ROOT;
+  const mappingPath = options.traceabilityPath || TRACEABILITY_PATH;
+  const junitPath = path.join(reportsRoot, "junit.xml");
+  const selectionPath = path.join(reportsRoot, "traceability-selection.txt");
+  const junitArg = `--junitxml=${junitPath}`;
   const python = options.pythonExecutable || path.join(
     backendRoot, ".venv", process.platform === "win32" ? "Scripts\\python.exe" : "bin/python"
   );
@@ -27,13 +33,13 @@ function createQualityServer(options = {}) {
   const checks = {
     all: {
       label: "Suite completa QA",
-      reports: ["coverage.json", "performance.json"],
+      reports: ["coverage.json", "performance.json", "junit.xml"],
       steps: [
         {
           command: python,
           args: [
             "-m", "pytest", "tests", "-q", "--cov=app",
-            `--cov-report=json:${path.join(reportsRoot, "coverage.json")}`,
+            `--cov-report=json:${path.join(reportsRoot, "coverage.json")}`, junitArg,
           ],
           cwd: backendRoot,
         },
@@ -51,17 +57,35 @@ function createQualityServer(options = {}) {
     },
     backend: {
       label: "Tests backend",
-      steps: [{ command: python, args: ["-m", "pytest", "-q"], cwd: backendRoot }],
+      report: "junit.xml",
+      steps: [{ command: python, args: ["-m", "pytest", "-q", junitArg], cwd: backendRoot }],
     },
     coverage: {
       label: "Cobertura backend",
-      report: "coverage.json",
+      reports: ["coverage.json", "junit.xml"],
       steps: [{
         command: python,
         args: [
           "-m", "pytest", "tests", "-q", "--cov=app",
-          `--cov-report=json:${path.join(reportsRoot, "coverage.json")}`,
+          `--cov-report=json:${path.join(reportsRoot, "coverage.json")}`, junitArg,
         ],
+        cwd: backendRoot,
+      }],
+    },
+    traceability: {
+      label: "Trazabilidad RB",
+      report: "junit.xml",
+      // Escribe la selección en un archivo @ de pytest para no exceder la longitud de línea de Windows.
+      prepare: () => {
+        const selected = traceability.selection({ backendRoot, mappingPath });
+        fs.writeFileSync(selectionPath, `${selected.runnable.join("\n")}\n`);
+        return selected.missing.length
+          ? `Aviso: ${selected.missing.length} referencias de la matriz no existen y se marcarán como traza rota.\n`
+          : "";
+      },
+      steps: [{
+        command: python,
+        args: ["-m", "pytest", "-q", `@${selectionPath}`, junitArg],
         cwd: backendRoot,
       }],
     },
@@ -160,6 +184,17 @@ function createQualityServer(options = {}) {
         }
       }
     }
+    if (reports.includes("junit.xml") && reportGeneratedFor(job, "junit.xml")) {
+      try {
+        const matrix = buildMatrix();
+        metrics.push(
+          { label: "Requisitos verificados", value: `${matrix.summary.passed}/${matrix.summary.total}` },
+          { label: "Verificación manual", value: String(matrix.summary.manual) }
+        );
+      } catch (error) {
+        job.output += `\nNo se pudo construir la matriz de trazabilidad: ${error.message}\n`;
+      }
+    }
     if (job.check === "quality") {
       metrics.push({ label: "Controles", value: "Ruff, formato y mypy" });
     }
@@ -237,12 +272,25 @@ function createQualityServer(options = {}) {
     state.active = job;
     state.history.unshift(job);
     state.history = state.history.slice(0, 10);
+    if (definition.prepare) {
+      try {
+        job.output += definition.prepare();
+      } catch (error) {
+        job.output += `No se pudo preparar la comprobación: ${error.message}\n`;
+        finishJob(job, definition, "failed", 1);
+        return job;
+      }
+    }
     runStep(job, definition, 0);
     return job;
   }
 
+  function buildMatrix() {
+    return traceability.buildTraceability({ backendRoot, mappingPath, junitPath });
+  }
+
   function reportStatus() {
-    return ["coverage.json", "performance.json"].map((name) => {
+    return ["coverage.json", "performance.json", "junit.xml"].map((name) => {
       const reportPath = path.join(reportsRoot, name);
       if (!fs.existsSync(reportPath)) return { name, available: false, generatedAt: null };
       return {
@@ -299,6 +347,13 @@ function createQualityServer(options = {}) {
       response.setHeader("Content-Type", "application/json; charset=utf-8");
       response.end(fs.readFileSync(report));
       return;
+    }
+    if (request.method === "GET" && url.pathname === "/api/report/traceability") {
+      try {
+        return json(response, 200, buildMatrix());
+      } catch (error) {
+        return json(response, 500, { error: "No se pudo construir la matriz de trazabilidad." });
+      }
     }
     if (request.method === "POST" && url.pathname.startsWith("/api/run/")) {
       const origin = request.headers.origin;

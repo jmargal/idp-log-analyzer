@@ -6,6 +6,17 @@ const statusDot = document.getElementById("status-dot");
 const buttons = Array.from(document.querySelectorAll("[data-check]"));
 let refreshingReports = false;
 let latestState = { active: null, history: [], reports: [] };
+let latestTraceability = null;
+let traceSignature = "";
+let selectedRequirement = null;
+const traceLabels = {
+  passed: "Verificado",
+  failed: "Fallido",
+  pending: "Sin ejecutar",
+  manual: "Manual",
+  broken: "Traza rota",
+  uncovered: "Sin pruebas",
+};
 
 function byId(id) { return document.getElementById(id); }
 function formatMs(value) { return `${Number(value).toLocaleString("es-ES", { maximumFractionDigits: 1 })} ms`; }
@@ -70,6 +81,164 @@ function renderQaMatrix(state) {
     performanceJob ? performanceJob.status : performance && performance.available ? "passed" : "pending",
     performance && performance.available ? `Informe ${formatDate(performance.generatedAt)}` : "Sin medir",
   );
+  const traceJob = latestJob(state.history, "traceability");
+  if (traceJob && traceJob.status === "running") {
+    setGate("traceability", "running", "Ejecutando pruebas trazadas");
+  } else if (latestTraceability) {
+    const summary = latestTraceability.summary;
+    const status = summary.failed || summary.broken ? "failed" : summary.pending || summary.uncovered ? "pending" : "passed";
+    setGate("traceability", status, `${summary.passed}/${summary.total} RB · ${summary.manual} manuales`);
+  } else {
+    setGate("traceability", "pending", "Sin ejecutar");
+  }
+}
+
+function allRequirements(report) {
+  return report.sections.reduce((list, section) => list.concat(section.requirements), []);
+}
+
+function renderRequirementDetail() {
+  const panel = byId("trace-detail");
+  const requirement = latestTraceability
+    && allRequirements(latestTraceability).find((item) => item.id === selectedRequirement);
+  if (!requirement) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const pill = byId("trace-detail-status");
+  pill.textContent = traceLabels[requirement.status];
+  pill.className = `trace-pill st-${requirement.status}`;
+  setText("trace-detail-section", `${requirement.sectionCode} · ${requirement.section}`);
+  setText("trace-detail-title", `${requirement.id} — ${requirement.title}`);
+  setText("trace-detail-description", requirement.description);
+  const manual = byId("trace-detail-manual");
+  manual.hidden = !requirement.manual;
+  manual.textContent = requirement.manual ? `Verificación manual: ${requirement.manual}` : "";
+  const list = byId("trace-detail-tests");
+  list.textContent = "";
+  requirement.tests.forEach((test) => {
+    const [file, name] = test.selector.split("::");
+    const item = document.createElement("li");
+    item.className = `st-${test.status}`;
+    const label = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = name;
+    title.title = test.selector;
+    const location = document.createElement("small");
+    location.textContent = file;
+    label.append(title, location);
+    const result = document.createElement("span");
+    const total = test.cases.passed + test.cases.failed + test.cases.skipped;
+    result.textContent = test.status === "broken"
+      ? "No existe"
+      : total ? `${test.cases.passed}/${total} casos` : traceLabels[test.status];
+    item.append(label, result);
+    list.appendChild(item);
+  });
+}
+
+function selectRequirement(id) {
+  selectedRequirement = id;
+  document.querySelectorAll(".trace-cell").forEach((cell) => {
+    cell.setAttribute("aria-pressed", String(cell.dataset.requirement === id));
+  });
+  renderRequirementDetail();
+}
+
+function renderTraceability(report) {
+  const signature = JSON.stringify([report.junit, report.summary]);
+  latestTraceability = report;
+  renderQaMatrix(latestState);
+  if (signature === traceSignature) return;
+  traceSignature = signature;
+
+  const summary = report.summary;
+  const cases = summary.cases.passed + summary.cases.failed + summary.cases.skipped;
+  setText("trace-total", summary.total);
+  setText("trace-passed", summary.passed);
+  setText("trace-failed", summary.failed + summary.broken);
+  setText("trace-pending", summary.pending);
+  setText("trace-manual", summary.manual);
+  setText("trace-cases", cases ? cases.toLocaleString("es-ES") : "—");
+  const badge = byId("trace-badge");
+  const automated = summary.total ? Math.round(summary.automated / summary.total * 100) : 0;
+  badge.textContent = `${summary.automated}/${summary.total} automatizados · ${automated}%`;
+  badge.className = `badge ${summary.failed || summary.broken ? "badge-red" : summary.pending ? "badge-amber" : ""}`;
+  setText("trace-note", report.junit.available
+    ? `${summary.tests} pruebas enlazadas · resultados JUnit de ${formatDate(report.junit.generatedAt)} · pulsa un requisito para ver sus pruebas.`
+    : `${summary.tests} pruebas enlazadas · ejecuta «Trazabilidad RB» para verificarlas.`);
+  byId("trace-export").disabled = false;
+
+  const grid = byId("trace-grid");
+  grid.textContent = "";
+  report.sections.forEach((section) => {
+    const row = document.createElement("div");
+    row.className = "trace-row";
+    const label = document.createElement("div");
+    label.className = "trace-row-label";
+    const code = document.createElement("small");
+    code.textContent = section.code;
+    const name = document.createElement("strong");
+    name.textContent = section.title;
+    name.title = section.title;
+    label.append(code, name);
+    const cells = document.createElement("div");
+    cells.className = "trace-cells";
+    section.requirements.forEach((requirement, index) => {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = `trace-cell st-${requirement.status}`;
+      cell.dataset.requirement = requirement.id;
+      cell.textContent = requirement.id.slice(3);
+      cell.title = `${requirement.id} · ${requirement.title} · ${traceLabels[requirement.status]}`;
+      cell.setAttribute("aria-label", cell.title);
+      cell.setAttribute("aria-pressed", String(requirement.id === selectedRequirement));
+      cell.style.animationDelay = `${index * 30}ms`;
+      cell.addEventListener("click", () => selectRequirement(requirement.id));
+      cells.appendChild(cell);
+    });
+    const ratio = document.createElement("span");
+    ratio.className = "trace-ratio";
+    const verified = section.requirements.filter((requirement) => requirement.status === "passed").length;
+    ratio.textContent = `${verified}/${section.requirements.length}`;
+    ratio.title = "Requisitos verificados en el área";
+    row.append(label, cells, ratio);
+    grid.appendChild(row);
+  });
+  if (report.unknownRequirements.length) {
+    const warning = document.createElement("p");
+    warning.className = "trace-manual";
+    warning.textContent = `La matriz cita requisitos que no existen en la especificación: ${report.unknownRequirements.join(", ")}.`;
+    grid.appendChild(warning);
+  }
+
+  const requirements = allRequirements(report);
+  if (!requirements.some((requirement) => requirement.id === selectedRequirement)) {
+    const problem = requirements.find((requirement) => ["failed", "broken"].includes(requirement.status));
+    selectedRequirement = (problem || requirements[0] || { id: null }).id;
+    selectRequirement(selectedRequirement);
+  } else {
+    renderRequirementDetail();
+  }
+}
+
+function csvCell(value) {
+  let text = value === null || value === undefined ? "" : String(value);
+  // Evita que una hoja de cálculo interprete celdas como fórmulas.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function downloadBlob(content, type, filename) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([content], { type }));
+  link.download = filename;
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 function renderProgress(active) {
@@ -252,6 +421,9 @@ async function refreshReports() {
     if (coverageResponse.ok) renderCoverage(await coverageResponse.json());
     const performanceResponse = await fetch("/api/report/performance");
     if (performanceResponse.ok) renderPerformance(await performanceResponse.json());
+    const traceResponse = await fetch("/api/report/traceability");
+    if (traceResponse.ok) renderTraceability(await traceResponse.json());
+    else setText("trace-note", "No se pudo construir la matriz de trazabilidad.");
   } finally {
     refreshingReports = false;
   }
@@ -330,12 +502,38 @@ byId("download-output").addEventListener("click", () => {
     active: latestState.active,
     reports: latestState.reports,
   };
-  const blob = new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `loganalyzer-qa-evidence-${new Date().toISOString().replaceAll(":", "-")}.json`;
-  link.click();
-  URL.revokeObjectURL(link.href);
+  downloadBlob(
+    JSON.stringify(evidence, null, 2),
+    "application/json",
+    `loganalyzer-qa-evidence-${new Date().toISOString().replaceAll(":", "-")}.json`,
+  );
+});
+
+byId("trace-export").addEventListener("click", () => {
+  if (!latestTraceability) return;
+  const rows = [[
+    "Requisito", "Área", "Título", "Estado", "Pruebas enlazadas",
+    "Casos superados", "Casos fallidos", "Verificación manual",
+  ]];
+  allRequirements(latestTraceability).forEach((requirement) => {
+    const cases = requirement.tests.reduce((sum, test) => ({
+      passed: sum.passed + test.cases.passed,
+      failed: sum.failed + test.cases.failed,
+    }), { passed: 0, failed: 0 });
+    rows.push([
+      requirement.id,
+      `${requirement.sectionCode} ${requirement.section}`,
+      requirement.title,
+      traceLabels[requirement.status],
+      requirement.tests.map((test) => test.selector).join(" | "),
+      cases.passed,
+      cases.failed,
+      requirement.manual || "",
+    ]);
+  });
+  // BOM y punto y coma para que Excel en español abra el CSV con acentos y columnas correctas.
+  const csv = `\ufeff${rows.map((row) => row.map(csvCell).join(";")).join("\r\n")}`;
+  downloadBlob(csv, "text/csv;charset=utf-8", `loganalyzer-trazabilidad-${new Date().toISOString().slice(0, 10)}.csv`);
 });
 
 async function loop() {

@@ -200,5 +200,85 @@ globalThis.LogAnalyzerCharts = (function createCharts() {
     requestAnimationFrame(step);
   }
 
-  return Object.freeze({ niceMax, comparisonTrend, donut, lineChart, stackedBars, pairedBars, animateNumber, format });
+  const weekdays = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
+
+  // Agrega los intervalos del timeline en dia x hora. Lee la fecha del texto ISO para no
+  // reinterpretar la zona: UTC sigue en UTC y la hora local sin zona sigue siendo local.
+  function heatmapMatrix(points, metric, maxDays) {
+    const limit = maxDays || 14;
+    const days = new Map();
+    for (const point of points || []) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})/.exec(point.start || "");
+      if (!match) continue;
+      const key = `${match[1]}-${match[2]}-${match[3]}`;
+      if (!days.has(key)) days.set(key, { events: new Array(24).fill(0), issues: new Array(24).fill(0) });
+      const hour = Number(match[4]);
+      days.get(key).events[hour] += point.events || 0;
+      days.get(key).issues[hour] += point.issues || 0;
+    }
+    const ordered = Array.from(days.keys()).sort();
+    const visible = ordered.slice(-limit);
+    const peak = { value: 0, day: null, hour: null };
+    let total = 0;
+    const rows = visible.map((day) => {
+      const [year, month, date] = day.split("-").map(Number);
+      const values = days.get(day)[metric];
+      values.forEach((value, hour) => {
+        total += value;
+        if (value > peak.value) Object.assign(peak, { value, day, hour });
+      });
+      return {
+        day,
+        label: `${weekdays[new Date(Date.UTC(year, month - 1, date)).getUTCDay()]} ${String(date).padStart(2, "0")}/${String(month).padStart(2, "0")}`,
+        values,
+        events: days.get(day).events,
+        issues: days.get(day).issues,
+        total: values.reduce((sum, value) => sum + value, 0),
+      };
+    });
+    return { rows, hiddenDays: ordered.length - visible.length, max: peak.value, peak, total };
+  }
+
+  // Intensidad 0..4 con escala de raiz cuadrada: un pico extremo no aplana el resto de la
+  // rejilla. Cualquier valor positivo es al menos nivel 1.
+  function heatLevel(value, max) {
+    if (!(value > 0) || !(max > 0)) return 0;
+    return Math.max(1, Math.min(4, Math.ceil(Math.sqrt(value / max) * 4)));
+  }
+
+  function heatmap(target, matrix, options = {}) {
+    target.replaceChildren();
+    const unit = options.unit || "valores";
+    const hourLabel = (hour) => `${String(hour).padStart(2, "0")}:00`;
+    const grid = html("div", null, "heatmap-grid");
+    grid.setAttribute("role", "img");
+    grid.setAttribute("aria-label", options.label || "Mapa de calor por dia y hora");
+    grid.append(html("span", null, "heatmap-corner"));
+    for (let hour = 0; hour < 24; hour += 1) grid.append(html("span", hour % 3 ? "" : String(hour).padStart(2, "0"), "heatmap-hour"));
+    grid.append(html("span", "Total", "heatmap-hour heatmap-total-head"));
+    matrix.rows.forEach((row, rowIndex) => {
+      grid.append(html("span", row.label, "heatmap-day"));
+      row.values.forEach((value, hour) => {
+        const cell = html("span", null, `heatmap-cell heat-${heatLevel(value, matrix.max)}`);
+        cell.title = `${row.label} ${hourLabel(hour)}\u2013${hourLabel((hour + 1) % 24)}: ${format(value)} ${unit} (${format(row.events[hour])} eventos, ${format(row.issues[hour])} incidencias)`;
+        cell.style.animationDelay = `${rowIndex * 40 + hour * 8}ms`;
+        grid.append(cell);
+      });
+      grid.append(html("strong", format(row.total), "heatmap-row-total"));
+    });
+    const scale = html("div", null, "heatmap-scale");
+    scale.append(html("span", "Menos"));
+    for (let level = 0; level <= 4; level += 1) scale.append(html("i", null, `heatmap-cell heat-${level}`));
+    scale.append(html("span", "Mas"));
+    const footer = html("div", null, "heatmap-footer");
+    const peak = matrix.peak.day
+      ? `Hora pico: ${matrix.rows.find((row) => row.day === matrix.peak.day).label}, ${hourLabel(matrix.peak.hour)}\u2013${hourLabel((matrix.peak.hour + 1) % 24)} con ${format(matrix.peak.value)} ${unit}`
+      : `Sin ${unit} en el periodo`;
+    footer.append(html("p", matrix.hiddenDays ? `${peak}. Se muestran los ultimos ${matrix.rows.length} dias.` : `${peak}.`, "heatmap-peak"), scale);
+    const scroller = html("div", null, "heatmap-scroll");
+    scroller.append(grid);
+    target.append(scroller, footer);
+  }
+
+  return Object.freeze({ niceMax, comparisonTrend, heatmapMatrix, heatLevel, donut, lineChart, stackedBars, pairedBars, heatmap, animateNumber, format });
 })();

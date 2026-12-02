@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node test/server.test.js",
-    "check": "node --check server.js && node --check public/app.js"
+    "check": "node --check server.js && node --check traceability.js && node --check public/app.js"
   },
   "engines": {
     "node": ">=12.22"
